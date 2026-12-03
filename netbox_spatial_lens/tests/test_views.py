@@ -486,6 +486,20 @@ class TraceViewTest(ViewTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('hops', response.json())
 
+    def test_each_hop_carries_what_the_drawing_lights(self):
+        rack = make_rack(self.site, u_height=10)
+        a = make_device(self.site, rack, 'a', self.role, self.manufacturer, position=1, interfaces=1)
+        b = make_device(self.site, rack, 'b', self.role, self.manufacturer, position=2, interfaces=1)
+        link = cable(a.interfaces.first(), b.interfaces.first())
+        data = self.client.get(
+            reverse('plugins:netbox_spatial_lens:trace', args=['dcim.interface', a.interfaces.first().pk])
+        ).json()
+        self.assertEqual(data['origin']['termination'], f'dcim.interface/{a.interfaces.first().pk}')
+        hop = data['hops'][0]
+        self.assertEqual(hop['cables'], [link.pk])
+        self.assertEqual(hop['near'], [f'dcim.interface/{a.interfaces.first().pk}'])
+        self.assertEqual(hop['far'], [f'dcim.interface/{b.interfaces.first().pk}'])
+
     def test_it_refuses_a_user_who_cannot_read_cables(self):
         plain = User.objects.create_user('plain', password='x')
         self.client.force_login(plain)

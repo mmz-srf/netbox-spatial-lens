@@ -31,6 +31,11 @@
   // several, and without this the slowest one wins and the panel shows the wrong path.
   let traceToken = 0;
 
+  // The states of a traced port, shared with the drawing so both compare against the same names.
+  const TRACE = Object.freeze({ NONE: 'none', LOADING: 'loading', SHOWN: 'shown', FAILED: 'failed' });
+  let trace = Object.freeze({ state: TRACE.NONE, termination: null, data: null });
+  const traceHandlers = [];
+
   const pickHandlers = [];
   const searchHandlers = [];
 
@@ -140,11 +145,38 @@
     return traceUrlTemplate.replace('APP.MODEL', type).replace(/\/0\/$/, `/${id}/`);
   }
 
+  /* The only writer of `trace`: shows it in the card and tells the drawing, once per change. A
+   * target state, so asking again for the state already shown changes nothing. */
+  function setTrace(state, termination = null, data = null) {
+    if (state === trace.state && termination === trace.termination && data === trace.data) return;
+    trace = Object.freeze({ state, termination, data });
+    renderCard();
+    traceHandlers.forEach((handler) => handler(trace));
+  }
+
+  function renderCard() {
+    traceSummary.classList.remove('text-warning');
+    if (trace.state === TRACE.NONE) {
+      traceCard.hidden = true;
+      traceBody.innerHTML = '';
+      traceSummary.textContent = '';
+      return;
+    }
+    traceCard.hidden = false;
+    if (trace.state === TRACE.LOADING) {
+      traceSummary.textContent = 'tracing...';
+      traceBody.innerHTML = '';
+    } else if (trace.state === TRACE.FAILED) {
+      traceSummary.textContent = '';
+      traceBody.innerHTML = '<p class="text-muted mb-0">The path could not be read. See the console.</p>';
+    } else {
+      renderTrace(trace.data);
+    }
+  }
+
   function hideTrace() {
     traceToken += 1;
-    traceCard.hidden = true;
-    traceBody.innerHTML = '';
-    traceSummary.textContent = '';
+    setTrace(TRACE.NONE);
   }
 
   /* Bring the path into view when it opens off screen.
@@ -165,7 +197,6 @@
   }
 
   function renderTrace(data) {
-    traceCard.hidden = false;
     traceSummary.textContent = data.complete ? `reaches ${data.reaches}` : 'path is incomplete';
     traceSummary.classList.toggle('text-warning', !data.complete);
 
@@ -206,25 +237,21 @@
 
     const token = ++traceToken;
     if (traceCache.has(termination)) {
-      renderTrace(traceCache.get(termination));
+      setTrace(TRACE.SHOWN, termination, traceCache.get(termination));
       return revealTrace();
     }
 
-    traceCard.hidden = false;
-    traceSummary.textContent = 'tracing...';
-    traceBody.innerHTML = '';
+    setTrace(TRACE.LOADING, termination);
     revealTrace();
     try {
       const response = await fetch(traceUrl(termination), { credentials: 'same-origin' });
       if (!response.ok) throw new Error(response.status);
       const data = await response.json();
       traceCache.set(termination, data);
-      if (token === traceToken) renderTrace(data);
+      if (token === traceToken) setTrace(TRACE.SHOWN, termination, data);
     } catch (error) {
       if (token !== traceToken) return;
-      traceCard.hidden = false;
-      traceSummary.textContent = '';
-      traceBody.innerHTML = '<p class="text-muted mb-0">The path could not be read. See the console.</p>';
+      setTrace(TRACE.FAILED, termination);
       console.error('netbox-spatial-lens could not trace:', error);
     }
   }
@@ -288,6 +315,9 @@
     show: show,
     showTrace: showTrace,
     hideTrace: hideTrace,
+    TRACE: TRACE,
+    // fn(trace) whenever the traced port, its state or its path changes; `trace` is read-only.
+    onTrace: (handler) => traceHandlers.push(handler),
     ownsClick: ownsClick,
     prefersReducedMotion: prefersReducedMotion,
     // fn('cable', cableId, termination) when a cabling row is clicked.

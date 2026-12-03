@@ -10,7 +10,7 @@ device rather than in whatever direction the cable happened to be recorded.
   {% if run.local_device.pk == device.pk %}
     <div class="lens-cable" data-cable-id="{{ run.cable.pk }}"
          data-lens-filterable="cables" data-band="{{ run.kind }}"
-         data-termination="{{ run.termination_type }}/{{ run.termination_id }}" tabindex="0">
+         data-termination="{{ run.termination }}" tabindex="0">
       <span class="lens-cable__dot" style="background: {{ run.colour }};"></span>
       <span class="lens-cable__local">{{ run.local_name }}</span>
       <i class="mdi mdi-arrow-right text-muted"></i>
@@ -25,7 +25,7 @@ device rather than in whatever direction the cable happened to be recorded.
     {% endcomment %}
     <div class="lens-cable" data-cable-id="{{ run.cable.pk }}"
          data-lens-filterable="cables" data-band="{{ run.kind }}"
-         data-termination="{{ run.termination_type }}/{{ run.termination_id }}" tabindex="0">
+         data-termination="{{ run.termination }}" tabindex="0">
       <span class="lens-cable__dot" style="background: {{ run.colour }};"></span>
       <span class="lens-cable__local">{{ run.peer_port_name }}</span>
       <i class="mdi mdi-arrow-left text-muted"></i>

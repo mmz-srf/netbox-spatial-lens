@@ -5,7 +5,7 @@ own cable id so that clicking the row highlights the line and both devices in th
 <div class="lens-cable" data-cable-id="{{ run.cable.pk }}"
      data-lens-filterable="cables" data-band="{{ run.kind }}"
      data-device-id="{{ run.local_device.pk }}"
-     data-termination="{{ run.termination_type }}/{{ run.termination_id }}"
+     data-termination="{{ run.termination }}"
      {% if run.peer_device %}data-peer-device-id="{{ run.peer_device.pk }}"{% endif %}
      tabindex="0">
   <span class="lens-cable__dot" style="background: {{ run.colour }};"></span>

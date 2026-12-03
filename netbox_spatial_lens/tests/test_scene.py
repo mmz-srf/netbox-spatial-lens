@@ -3,13 +3,14 @@ The rack in 3D: where each device box sits, which images it wears, and where its
 """
 
 import copy
+import json
 
 from dcim.models import Device, DeviceRole, FrontPort, PowerPort, RearPort
 from django.conf import settings
 from django.test import override_settings
 from django.urls import reverse
 
-from netbox_spatial_lens.cabling import RESTRICTED_LABEL
+from netbox_spatial_lens.cabling import RESTRICTED_LABEL, key_of
 from netbox_spatial_lens.elevation import build_elevation
 from netbox_spatial_lens.scene import (
     EXIT_RISE_MM,
@@ -413,6 +414,50 @@ class LeavingTheRackTest(LensTestCase):
     def test_a_far_end_the_reader_may_not_see_is_not_named(self):
         scene = _scene(self.rack, devices_queryset=Device.objects.filter(pk=self.local.pk))
         self.assertEqual({routed.end_label for routed in scene.cables}, {RESTRICTED_LABEL})
+
+
+class TracedPortEndTest(LensTestCase):
+    """
+    Where each cable is plugged in, so a trace can ring the ports it names.
+    """
+
+    def setUp(self):
+        self.rack = make_rack(self.site, u_height=10)
+        other = make_rack(self.site, name='R2', u_height=10)
+        self.server = make_device(self.site, self.rack, 'srv', self.role, self.manufacturer, position=1, interfaces=2)
+        self.peer = make_device(self.site, self.rack, 'peer', self.role, self.manufacturer, position=5, interfaces=1)
+        far = make_device(self.site, other, 'far', self.role, self.manufacturer, interfaces=1)
+        self.patch = cable(self.server.interfaces.get(name='eth0'), self.peer.interfaces.get(name='eth0'))
+        self.uplink = cable(self.server.interfaces.get(name='eth1'), far.interfaces.get(name='eth0'))
+
+    def _cable(self, scene, link):
+        return next(c for c in scene.as_json()['cables'] if c['id'] == link.pk)
+
+    def test_a_cable_inside_the_rack_has_both_of_its_ports(self):
+        ends = self._cable(_scene(self.rack), self.patch)['ends']
+        self.assertEqual(
+            {end['termination'] for end in ends},
+            {key_of(self.server.interfaces.get(name='eth0')), key_of(self.peer.interfaces.get(name='eth0'))},
+        )
+
+    def test_a_cable_leaving_the_rack_has_only_the_port_in_it(self):
+        ends = self._cable(_scene(self.rack), self.uplink)['ends']
+        self.assertEqual([end['termination'] for end in ends], [key_of(self.server.interfaces.get(name='eth1'))])
+
+    def test_the_mark_sits_on_the_face_the_cable_leaves_from(self):
+        scene = _scene(self.rack)
+        routed = self._cable(scene, self.uplink)
+        box = _device(scene, self.server).box
+        (end,) = routed['ends']
+        self.assertEqual(end['at'][:2], routed['points'][0][:2])
+        # A server is cabled at its back, so the mark faces back and floats just behind the face.
+        self.assertEqual(end['facing'], -1)
+        self.assertLess(end['at'][2], box.rear_z)
+        self.assertAlmostEqual(end['at'][2], box.rear_z, delta=1)
+
+    def test_a_port_on_a_device_the_reader_may_not_see_is_not_named(self):
+        scene = _scene(self.rack, devices_queryset=Device.objects.exclude(pk=self.peer.pk))
+        self.assertNotIn(key_of(self.peer.interfaces.get(name='eth0')), json.dumps(scene.as_json()))
 
 
 class RackViewTest(ViewTestCase):

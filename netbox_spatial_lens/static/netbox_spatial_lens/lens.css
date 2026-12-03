@@ -604,6 +604,20 @@ a.lens-card__action:hover {
   white-space: nowrap;
 }
 
+/* The hop a traced port is on, in the ring's colour, matching the number in the Path card. */
+.lens-3d__hop {
+  min-width: 1.15rem;
+  padding: 0 .3rem;
+  font-size: .6875rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+  color: var(--lens-on-accent);
+  background: var(--lens-accent);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
 /* ==========================================================================
  * 2. The floor plan
  * ======================================================================= */

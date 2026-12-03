@@ -36,6 +36,20 @@ class TraceVisibilityTest(LensTestCase):
         self.assertIsNone(hop.device_id)
         self.assertNotIn('b', trace.reaches.split())
 
+    def test_a_hidden_port_is_not_named_by_its_key_either(self):
+        # The drawing lights only the ports a trace names, so a hidden one must not be named.
+        hop = trace_from('dcim.interface', self.a.interfaces.first().pk, user=self.user).hops[0]
+        self.assertEqual(hop.near, [f'dcim.interface/{self.a.interfaces.first().pk}'])
+        self.assertEqual(hop.far, [])
+
+    def test_the_view_carries_no_key_of_a_hidden_port(self):
+        self.client.force_login(self.user)
+        response = self.client.get(
+            reverse('plugins:netbox_spatial_lens:trace', args=['dcim.interface', self.a.interfaces.first().pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, f'dcim.interface/{self.b.interfaces.first().pk}')
+
     def test_the_view_answers_404_for_a_hidden_port(self):
         self.client.force_login(self.user)
         response = self.client.get(

@@ -26,6 +26,7 @@ from netbox_spatial_lens.geometry import MM_PER_INCH, natural_key, rack_footprin
 __all__ = (
     'Box',
     'CabinetFrame',
+    'PortEnd',
     'RackScene',
     'SceneBand',
     'SceneCable',
@@ -64,6 +65,10 @@ LACING_FAR_MM = 20.0
 # marker ends at the same height, in its own lane; the browser stacks the names of the ones on
 # show, since a switch's seventeen uplinks at seventeen heights are a staircase over the rack.
 EXIT_RISE_MM = 140.0
+# A traced port is ringed on its face: the radii of the dot in its middle and of the ring's inner
+# and outer edge, and how far in front of the face it floats so the face cannot cover it.
+PORT_MARK_MM = (3.5, 5.5, 9.0)
+PORT_MARK_GAP_MM = 0.6
 
 # The cable manager each kind of cable runs in. Power on one side and data on the other is how
 # a cabinet is dressed, so a power lead never shares a lane with an uplink.
@@ -147,6 +152,27 @@ class SceneDevice:
 
 
 @dataclass
+class PortEnd:
+    """
+    Where a cable is plugged into a device drawn in this cabinet, for ringing the port when a
+    trace lights it.
+    """
+
+    termination: str
+    point: tuple[float, float, float]
+    side: str
+
+    def as_json(self) -> dict:
+        facing = 1 if self.side == FRONT else -1
+        x, y, z = self.point
+        return {
+            'termination': self.termination,
+            'at': [_mm(x), _mm(y), _mm(z + facing * PORT_MARK_GAP_MM)],
+            'facing': facing,
+        }
+
+
+@dataclass
 class SceneCable:
     """
     One cable, as the path it takes through the cabinet.
@@ -157,6 +183,8 @@ class SceneCable:
     points: list[tuple[float, float, float]]
     # Where a cable leaving the rack is named. None for a cable that stays in it.
     end_label: str | None = None
+    # The ports it is plugged into in this cabinet: one, or two for a cable that stays in it.
+    ends: list[PortEnd] = field(default_factory=list)
 
     def as_json(self) -> dict:
         run = self.run
@@ -166,11 +194,12 @@ class SceneCable:
             'colour': run.colour,
             'deviceId': run.local_device.pk,
             'peerDeviceId': run.peer_device.pk if run.internal and run.peer_device else None,
-            'termination': f'{run.termination_type}/{run.termination_id}',
+            'termination': run.termination,
             'internal': self.end_label is None,
             'label': f'{run.local_name} → {run.peer_name}',
             'endLabel': self.end_label,
             'points': [[_mm(v) for v in point] for point in self.points],
+            'ends': [end.as_json() for end in self.ends],
         }
 
 
@@ -232,6 +261,7 @@ class RackScene:
                 'name': self.rack.name,
                 **self.frame.as_json(),
                 'unitHeight': UNIT_MM,
+                'portMark': [_mm(r) for r in PORT_MARK_MM],
                 'managers': {side: [_mm(x), _mm(w)] for side, (x, w) in self.managers.items()},
                 'units': [[unit, _mm(y)] for unit, y in self.units],
             },
@@ -550,10 +580,13 @@ def _route(frame: CabinetFrame, runs, boxes: dict[int, Box], sides: dict[tuple[i
 
         start = exits[(run.cable.pk, run.local_device.pk)]
         points = [start, (start[0], start[1], lane_z), (lane_x, start[1], lane_z)]
+        ends = [PortEnd(run.termination, start, side)]
         if _is_internal(run, boxes):
             end = exits[(run.cable.pk, run.peer_device.pk)]
             points.append((lane_x, end[1], lane_z))
             far_side = sides[(run.cable.pk, run.peer_device.pk)]
+            if run.peer_termination:
+                ends.append(PortEnd(run.peer_termination, end, far_side))
             if far_side != side:
                 turn = crossed.get((manager, end[1]), 0)
                 crossed[(manager, end[1])] = turn + 1
@@ -563,10 +596,10 @@ def _route(frame: CabinetFrame, runs, boxes: dict[int, Box], sides: dict[tuple[i
                 points.append((cross_x, end[1], far_z))
                 lane_z = far_z
             points += [(end[0], end[1], lane_z), end]
-            cables.append(SceneCable(run=run, manager=manager, points=points))
+            cables.append(SceneCable(run=run, manager=manager, points=points, ends=ends))
         else:
             points.append((lane_x, exit_y, lane_z))
-            cables.append(SceneCable(run=run, manager=manager, points=points, end_label=_end_label(run)))
+            cables.append(SceneCable(run=run, manager=manager, points=points, end_label=_end_label(run), ends=ends))
     return cables
 
 

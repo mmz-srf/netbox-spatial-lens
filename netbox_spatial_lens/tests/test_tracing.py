@@ -2,6 +2,9 @@
 Following a path end to end, including the power chain NetBox stops short of.
 """
 
+from dcim.models import FrontPort, PortMapping, RearPort
+
+from netbox_spatial_lens.cabling import key_of
 from netbox_spatial_lens.tests.base import (
     LensTestCase,
     cable,
@@ -36,6 +39,39 @@ class TraceTest(LensTestCase):
         self.assertEqual(trace.length, 1)
         self.assertTrue(trace.complete)
         self.assertIn('b', trace.reaches)
+
+
+class TracedPortsTest(LensTestCase):
+    """
+    What the drawing needs to light a whole path: the cables of each hop and the ports at its ends.
+    """
+
+    def setUp(self):
+        self.rack = make_rack(self.site, u_height=10)
+        self.a = make_device(self.site, self.rack, 'a', self.role, self.manufacturer, position=1, interfaces=1)
+        self.b = make_device(self.site, self.rack, 'b', self.role, self.manufacturer, position=3, interfaces=1)
+        panel = make_device(self.site, self.rack, 'panel', self.role, self.manufacturer, position=2)
+        self.front = FrontPort.objects.create(device=panel, name='1', type='8p8c')
+        self.rear = RearPort.objects.create(device=panel, name='1', type='8p8c')
+        PortMapping.objects.create(device=panel, front_port=self.front, rear_port=self.rear)
+        self.patch = cable(self.a.interfaces.first(), self.front)
+        self.trunk = cable(self.rear, self.b.interfaces.first())
+
+    def test_each_hop_names_its_cables(self):
+        trace = trace_from('dcim.interface', self.a.interfaces.first().pk)
+        self.assertEqual([hop.cable_ids for hop in trace.hops], [[self.patch.pk], [self.trunk.pk]])
+
+    def test_each_hop_names_the_ports_it_leaves_and_reaches(self):
+        trace = trace_from('dcim.interface', self.a.interfaces.first().pk)
+        self.assertEqual(trace.hops[0].near, [key_of(self.a.interfaces.first())])
+        self.assertEqual(trace.hops[0].far, [key_of(self.front)])
+        self.assertEqual(trace.hops[1].near, [key_of(self.rear)])
+        self.assertEqual(trace.hops[1].far, [key_of(self.b.interfaces.first())])
+
+    def test_the_origin_is_named_the_way_the_drawing_names_it(self):
+        interface = self.a.interfaces.first()
+        trace = trace_from('dcim.interface', interface.pk)
+        self.assertEqual(trace.origin_key, f'dcim.interface/{interface.pk}')
 
 
 class PowerChainTest(LensTestCase):

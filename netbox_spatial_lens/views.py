@@ -575,7 +575,11 @@ class TraceView(LoginRequiredMixin, View):
 
         return JsonResponse(
             {
-                'origin': {'label': trace.origin_label, 'device': trace.origin_device},
+                'origin': {
+                    'label': trace.origin_label,
+                    'device': trace.origin_device,
+                    'termination': trace.origin_key,
+                },
                 'complete': trace.complete,
                 'reaches': trace.reaches,
                 'hops': [
@@ -588,6 +592,9 @@ class TraceView(LoginRequiredMixin, View):
                         'rack_id': hop.rack_id,
                         'rack': hop.rack_label,
                         'kind': hop.kind,
+                        'cables': hop.cable_ids,
+                        'near': hop.near,
+                        'far': hop.far,
                     }
                     for hop in trace.hops
                 ],

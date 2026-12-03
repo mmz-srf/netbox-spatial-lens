@@ -127,6 +127,7 @@ function build(stage, config) {
   function applyHighlightColour() {
     highlight.set(isDark() ? colours.highlightDark : colours.highlight);
     deviceViews.forEach((view) => view.outline.material.color.copy(highlight));
+    ringMaterial.color.copy(highlight);
   }
 
   function deviceView(device) {
@@ -277,6 +278,76 @@ function build(stage, config) {
   }
 
   /* ----------------------------------------------------------------------
+   * The traced path
+   *
+   * A traced cable lights every cable of its path that runs in this rack, not only itself, and
+   * rings the ports the path passes, numbered by hop: the ring and the number say it where the
+   * colours alone would not.
+   * ------------------------------------------------------------------- */
+
+  const TRACE = panel.TRACE;
+  // As `rack_panel.js` announces it; read here, written only there.
+  let trace = { state: TRACE.NONE, data: null };
+  // Cable id to the hop it is in, for the cables of the shown path that are in this rack.
+  let tracedCables = new Map();
+
+  const cableById = new Map(cableViews.map((view) => [String(view.cable.id), view]));
+  const [dotRadius, ringInner, ringOuter] = rack.portMark;
+  const ringGeometry = new THREE.RingGeometry(ringInner, ringOuter, 32);
+  const dotGeometry = new THREE.CircleGeometry(dotRadius, 24);
+  const ringMaterial = new THREE.MeshBasicMaterial();
+  const traceMarks = new THREE.Group();
+  scene.add(traceMarks);
+
+  function mark(end, material) {
+    const mesh = new THREE.Mesh(material === ringMaterial ? ringGeometry : dotGeometry, material);
+    mesh.position.set(end.at[0], end.at[1], end.at[2]);
+    mesh.rotation.y = end.facing < 0 ? Math.PI : 0;
+    traceMarks.add(mesh);
+  }
+
+  /* The rings and numbers of the shown path, rebuilt whenever the trace changes. */
+  function drawTrace() {
+    traceMarks.children.forEach(function (child) {
+      if (child.material && child.material !== ringMaterial) child.material.dispose();
+    });
+    traceMarks.clear();
+    tracedCables = new Map();
+    if (trace.state !== TRACE.SHOWN) return;
+
+    const ports = new Set([trace.data.origin.termination]);
+    trace.data.hops.forEach(function (hop) {
+      hop.near.concat(hop.far).forEach((key) => ports.add(key));
+      hop.cables.forEach(function (id) {
+        const key = String(id);
+        if (cableById.has(key) && !tracedCables.has(key)) tracedCables.set(key, hop);
+      });
+    });
+
+    tracedCables.forEach(function (hop, id) {
+      const { cable } = cableById.get(id);
+      const ends = cable.ends.filter((end) => ports.has(end.termination));
+      ends.forEach(function (end) {
+        mark(end, ringMaterial);
+        mark(end, new THREE.MeshBasicMaterial({ color: new THREE.Color(cable.colour) }));
+      });
+      // The number goes where the hop leaves from, so the path reads in order port by port.
+      const leaves = ends.find((end) => hop.near.includes(end.termination)) || ends[0];
+      if (!leaves) return;
+      const number = stage.label(String(hop.index), 'lens-3d__hop');
+      number.position.set(leaves.at[0], leaves.at[1], leaves.at[2]);
+      number.center.set(-0.2, 1.2);
+      traceMarks.add(number);
+    });
+  }
+
+  panel.onTrace(function (next) {
+    trace = next;
+    drawTrace();
+    apply();
+  });
+
+  /* ----------------------------------------------------------------------
    * Selection and filters
    * ------------------------------------------------------------------- */
 
@@ -325,6 +396,14 @@ function build(stage, config) {
         ends.filter(Boolean).forEach((id) => litDevices.add(id));
       });
       if (selection.type === 'device') litDevices.add(selection.id);
+      // The rest of a traced cable's path, with the devices it passes kept solid like its ends.
+      if (selection.type === 'cable') {
+        tracedCables.forEach(function (_, id) {
+          const { cable } = cableById.get(id);
+          litCables.add(id);
+          [cable.deviceId, cable.peerDeviceId].filter(Boolean).forEach((device) => litDevices.add(String(device)));
+        });
+      }
     }
 
     let shown = 0;

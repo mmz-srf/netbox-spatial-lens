@@ -29,8 +29,8 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `floor3d.js` | The floor on a 3D stage: cabinets or devices, cabling, filters and the hover card |
 | `stage3d.js` | What every 3D drawing shares: loading Three.js, light and shadow, labels, the hover card and clicks, the camera and its views, and the message shown when it cannot be drawn |
 | `cabinet3d.js` | A cabinet and its devices as meshes, shared by the rack and the floor's Devices view |
-| `rack3d.js` | The rack on a 3D stage: device images, cables and selection |
-| `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations and the traced path |
+| `rack3d.js` | The rack on a 3D stage: device images, cables, selection, and the traced path lit with its ports ringed |
+| `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations, and the traced path, whose state it owns and announces to the drawing |
 | `world.js` | The MapLibre globe, and the message shown when it cannot be drawn |
 | `editor.js` | Dragging and saving a placement |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |

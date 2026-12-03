@@ -34,11 +34,28 @@ __all__ = (
     'CableRun',
     'PeerEnd',
     'build_runs',
+    'key_of',
     'kind_legend',
     'kind_of',
     'load_objects',
     'peer_ends',
+    'termination_key',
 )
+
+
+def termination_key(termination_type: str, termination_id: int) -> str:
+    """
+    How the page names one termination: `app_label.model/id`.
+
+    The cabling rows, the rack drawing and the trace all name a port this way, so a port a trace
+    lights is found in the drawing by the same string the drawing was built with.
+    """
+    return f'{termination_type}/{termination_id}'
+
+
+def key_of(termination: Any) -> str:
+    """`termination_key` of a termination object."""
+    return termination_key(termination._meta.label_lower, termination.pk)
 
 
 # A stable order for termination rows, so "the first end of a cable" is the same on every read.
@@ -179,10 +196,23 @@ class CableRun:
     # outward from whichever device you selected, so when that device is the far end its own
     # name would otherwise be repeated on every row.
     peer_port_name: str = ''
+    # The far end's id, so a trace can light the port the cable arrives at; None when the reader
+    # may not see it.
+    peer_termination_id: int | None = None
 
     @property
     def kind_label(self) -> str:
         return KIND_LABELS[self.kind]
+
+    @property
+    def termination(self) -> str:
+        return termination_key(self.termination_type, self.termination_id)
+
+    @property
+    def peer_termination(self) -> str | None:
+        if self.peer_termination_id is None:
+            return None
+        return termination_key(self.peer_termination_type, self.peer_termination_id)
 
 
 # Kept as a name for what the drawing needs; the values live in the palette.
@@ -305,10 +335,12 @@ def build_runs(
         peer_device = getattr(peer.obj, 'device', None)
         if peer.device_id and peer.device_id not in visible:
             peer_device, peer_name, peer_port_name, peer_rack = None, RESTRICTED_LABEL, RESTRICTED_LABEL, None
+            peer_termination_id = None
         else:
             peer_name = f'{peer_device} \u00b7 {peer.obj}' if peer_device else str(peer.obj)
             peer_port_name = str(peer.obj)
             peer_rack = racks.get(peer.rack_id)
+            peer_termination_id = peer.object_id
         runs.append(
             CableRun(
                 cable=cables.get(cable_id),
@@ -324,6 +356,7 @@ def build_runs(
                 termination_type=f'{local.obj._meta.app_label}.{local.obj._meta.model_name}',
                 termination_id=local.object_id,
                 peer_termination_type=f'{peer.obj._meta.app_label}.{peer.obj._meta.model_name}',
+                peer_termination_id=peer_termination_id,
             )
         )
 

@@ -12,12 +12,13 @@ no second mechanism here, which is the point of this module being one file rathe
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from django.apps import apps
+from django.db.models import prefetch_related_objects
 
-from netbox_spatial_lens.cabling import RESTRICTED_LABEL, kind_of
+from netbox_spatial_lens.cabling import RESTRICTED_LABEL, key_of, kind_of
 
 __all__ = (
     'Hop',
@@ -54,6 +55,11 @@ class Hop:
     rack_id: int | None
     rack_label: str
     kind: str
+    # Every cable of the hop and the ports at its two ends, named as the drawing names them, so
+    # the drawing can light the whole path. Only what the reader may see.
+    cable_ids: list[int] = field(default_factory=list)
+    near: list[str] = field(default_factory=list)
+    far: list[str] = field(default_factory=list)
 
     @property
     def crosses_rack(self) -> bool:
@@ -67,10 +73,48 @@ class Trace:
     hops: list
     complete: bool
     reaches: str
+    origin_key: str = ''
 
     @property
     def length(self) -> int:
         return len(self.hops)
+
+
+@dataclass
+class _Step:
+    """
+    One (A terminations, links, B terminations) triple of NetBox's trace. The first of each is
+    what the Path card names; all of them are what the drawing lights.
+    """
+
+    a_terms: list
+    links: list
+    b_terms: list
+
+    @property
+    def near(self) -> Any:
+        return self.a_terms[0] if self.a_terms else None
+
+    @property
+    def far(self) -> Any:
+        return self.b_terms[0] if self.b_terms else None
+
+    @property
+    def cable(self) -> Any:
+        return self.links[0] if self.links else None
+
+    @property
+    def device(self) -> Any:
+        return getattr(self.far, 'device', None)
+
+    @property
+    def rack(self) -> Any:
+        return getattr(self.device, 'rack', None) if self.device else None
+
+    def objects(self) -> list:
+        """Everything in the step the reader's permissions are checked against."""
+        ends = [*self.a_terms, *self.b_terms]
+        return [*ends, *(getattr(term, 'device', None) for term in ends), *self.links, self.rack]
 
 
 def _always(obj: Any) -> bool:
@@ -158,25 +202,22 @@ def trace_from(termination_type: str, termination_id: int, user=None) -> Trace |
     # into the power chain: socket, PDU, feed, panel. It is the one place this module does
     # more than call NetBox, and it is the reason the module exists.
     raw += _continue_through_pdus(raw)
+    _load_devices(term for a_terms, _, b_terms in raw for term in (*a_terms, *b_terms))
 
-    steps = []
-    for a_terms, cables, b_terms in raw:
-        near = a_terms[0] if a_terms else None
-        far = b_terms[0] if b_terms else None
-        cable = cables[0] if cables else None
-        device = getattr(far, 'device', None)
-        rack = getattr(device, 'rack', None) if device else None
-        steps.append((near, far, cable, device, rack))
+    steps = [_Step(list(a_terms), list(cables), list(b_terms)) for a_terms, cables, b_terms in raw]
 
     shown = _visibility(
-        [termination, getattr(termination, 'device', None)]
-        + [obj for step in steps for obj in (*step[:4], getattr(step[0], 'device', None), step[4])],
+        [termination, getattr(termination, 'device', None)] + [obj for step in steps for obj in step.objects()],
         user,
     )
     origin_label, origin_device = _describe(termination, shown)
 
+    def keys(terms) -> list[str]:
+        return [key_of(term) for term in terms if shown(term) and shown(getattr(term, 'device', None))]
+
     hops, last_to = [], None
-    for index, (near, far, cable, device, rack) in enumerate(steps, start=1):
+    for index, step in enumerate(steps, start=1):
+        near, far, cable, device, rack = step.near, step.far, step.cable, step.device, step.rack
         from_label, from_device = _describe(near, shown)
         to_label, to_device = _describe(far, shown)
         if not shown(device):
@@ -199,6 +240,10 @@ def trace_from(termination_type: str, termination_id: int, user=None) -> Trace |
                 rack_id=rack.pk if rack else None,
                 rack_label=str(rack) if rack else '',
                 kind=kind_of(far or near),
+                # Cables only: a wireless link has ids of its own that the drawing would mistake for one.
+                cable_ids=[link.pk for link in step.links if _is_cable(link) and shown(link)],
+                near=keys(step.a_terms),
+                far=keys(step.b_terms),
             )
         )
         if far is not None:
@@ -218,7 +263,27 @@ def trace_from(termination_type: str, termination_id: int, user=None) -> Trace |
         hops=hops,
         complete=complete,
         reaches=reaches,
+        origin_key=key_of(termination),
     )
+
+
+def _is_cable(link: Any) -> bool:
+    return link is not None and link._meta.label_lower == 'dcim.cable'
+
+
+def _load_devices(terminations: Iterable[Any]) -> None:
+    """
+    The device and rack of every termination along a path, one query each per kind of port.
+
+    The trace names and checks the device of every port it passes, and fetched one port at a time
+    that was two queries per hop.
+    """
+    by_model: dict[type, list] = defaultdict(list)
+    for termination in terminations:
+        if termination is not None and any(f.name == 'device' for f in termination._meta.fields):
+            by_model[type(termination)].append(termination)
+    for group in by_model.values():
+        prefetch_related_objects(group, 'device__rack')
 
 
 # A PDU chained into a PDU into a PDU is real but shallow. This bounds the walk so a
