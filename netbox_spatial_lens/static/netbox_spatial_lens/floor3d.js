@@ -32,8 +32,8 @@ const DOOR_OFFSET = 6;
 const CORNER_RADIUS = 120;
 // Cabling is thin at room scale, so it is picked by a tube at least this thick.
 const MIN_PICK_RADIUS = 60;
-// Opacity of an area, faint so the drawing under it still reads.
-const AREA_OPACITY = 0.4 / 3;
+// Opacity of a coloured area, so the drawing under it still reads; an uncoloured one rests at a third.
+const AREA_OPACITY = 0.4;
 
 const VIEWS = {
   top: [0, 1, 0.02],
@@ -100,8 +100,8 @@ function build(stage, config) {
   const areaViews = areas.map(function (area) {
     // Drawn upright and laid down, so the room's depth runs the other way.
     const shape = new THREE.Shape(area.points.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const colour = areaColour;
-    const resting = AREA_OPACITY;
+    const colour = area.colour ? new THREE.Color(area.colour) : areaColour.clone();
+    const resting = area.colour ? AREA_OPACITY : AREA_OPACITY / 3;
     const material = new THREE.MeshBasicMaterial({
       color: colour,
       transparent: true,
@@ -518,7 +518,8 @@ function build(stage, config) {
       if (target.run) return { title: target.run.label };
       if (target.area) {
         const area = target.area;
-        const lines = area.facts.map(([label, value]) => `${label}: ${value}`);
+        const lines = area.value ? [area.value] : [];
+        area.facts.forEach(([label, value]) => lines.push(`${label}: ${value}`));
         return { title: area.name, lines, action: 'Click to look inside' };
       }
       if (target.exit) return { title: target.exit.title, action: target.exit.url ? 'Click to open' : null };

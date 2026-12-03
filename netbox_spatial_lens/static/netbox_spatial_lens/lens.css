@@ -1714,6 +1714,15 @@ a.lens-card__action:hover {
   stroke-linejoin: round;
 }
 
+.lens-area[data-colour] .lens-area-body[style] {
+  fill-opacity: .45;
+}
+
+.lens-area--nodata .lens-area-body {
+  fill-opacity: .12;
+  stroke-dasharray: 6 4;
+}
+
 .lens-area-label {
   fill: var(--lens-text);
   font-weight: 600;

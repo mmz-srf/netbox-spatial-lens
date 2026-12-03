@@ -205,9 +205,10 @@ class SceneLayer:
 
 @dataclass
 class SceneArea:
-    """A location flat on the floor, as on the plan."""
+    """A location flat on the floor, as on the plan; `coloured` says whether a colouring was asked of it."""
 
     area: object
+    coloured: bool = False
 
     def as_json(self) -> dict:
         area = self.area
@@ -217,6 +218,9 @@ class SceneArea:
             'name': area.location.name,
             'points': [[_mm(px), _mm(py)] for px, py in area.points],
             'centre': [_mm(x), _mm(y)],
+            'colour': area.colour if self.coloured and area.has_data else '',
+            'value': area.label if self.coloured else '',
+            'band': area.band,
             'facts': [[str(label), str(value)] for label, value in area.facts],
             'url': area.url,
         }
@@ -281,7 +285,7 @@ def _exit(exit_, racks: dict[int, SceneRack], tray_y: float) -> SceneExit:
     )
 
 
-def build_floor_scene(floor, placed, runs=(), exits=(), areas=()) -> FloorScene:
+def build_floor_scene(floor, placed, runs=(), exits=(), areas=(), coloured_areas=False) -> FloorScene:
     """
     Stand a floor up in 3D, from the layout the reader is allowed to see.
     """
@@ -300,7 +304,7 @@ def build_floor_scene(floor, placed, runs=(), exits=(), areas=()) -> FloorScene:
         exits=[_exit(exit_, by_id, tray_y) for exit_ in exits if exit_.rack.rack.pk in by_id],
         # In the plan's order, so layers that overlap stack in 3D as they do on the plan.
         layers=[SceneLayer(layer) for layer in floor.layers.filter(enabled=True)],
-        areas=[SceneArea(area) for area in areas],
+        areas=[SceneArea(area, coloured=coloured_areas) for area in areas],
     )
 
 

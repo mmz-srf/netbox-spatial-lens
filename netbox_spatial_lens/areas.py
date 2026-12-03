@@ -10,11 +10,14 @@ from collections.abc import Iterable, Sequence
 from dcim.models import Location, Rack
 from django.urls import reverse
 
+from netbox_spatial_lens.colouring import NO_READING
 from netbox_spatial_lens.geometry import MAX_OUTLINE_CORNERS, PlacedArea
 from netbox_spatial_lens.models import Floor, LocationPlacement
+from netbox_spatial_lens.rack_colourings import floor_power_utilisation, floor_space_utilisation
 
 __all__ = (
     'build_areas',
+    'colour_areas',
     'editor_config',
     'placeable_locations',
     'racks_under',
@@ -52,11 +55,14 @@ def racks_under(locations: Iterable, racks=None) -> dict[int, list]:
     return result
 
 
-def build_areas(floors: Sequence, racks=None, locations=None, user=None) -> dict[int, list[PlacedArea]]:
+def build_areas(
+    floors: Sequence, colouring, racks=None, locations=None, measure=False, user=None
+) -> dict[int, list[PlacedArea]]:
     """
-    The areas of several floors, by floor id.
+    The areas of several floors, by floor id, coloured by `colouring` of the locations level, or by none.
 
     `racks`, `locations` and `user` are what the reader may see, and nothing else is drawn or counted.
+    `measure` walks space and power once over the racks under every area, as `build_layouts` does.
     """
     floors = list(floors)
     placements = LocationPlacement.objects.filter(floor__in=floors).select_related('location', 'location__tenant')
@@ -89,12 +95,37 @@ def build_areas(floors: Sequence, racks=None, locations=None, user=None) -> dict
                 placement=placement,
                 location=location,
                 points=placement.points,
+                value=NO_READING,
                 url=url,
-                facts=_area_facts(location, contents[location.pk], len(opens)),
+                area_facts=_area_facts(location, contents[location.pk], len(opens)),
+                racks=contents[location.pk],
             )
         )
 
+    if colouring and measure:
+        every = list({rack.pk: rack for inside in contents.values() for rack in inside}.values())
+        floor_space_utilisation(every)
+        floor_power_utilisation(every)
+    if colouring:
+        scopes = {floor.pk: floor for floor in floors}
+        for floor_id, areas in by_floor.items():
+            colour_areas(areas, colouring, scope=scopes[floor_id], user=user)
     return by_floor
+
+
+def colour_areas(areas: Sequence[PlacedArea], colouring, scope=None, user=None) -> None:
+    """Colour the areas of one floor, `scope`, by `colouring`, in place."""
+    if not areas:
+        return
+    readings = colouring.evaluate(
+        [area.location for area in areas],
+        scope=scope,
+        user=user,
+        racks={area.location.pk: area.racks for area in areas},
+    )
+    for area in areas:
+        area.value = readings[area.location.pk]
+        area.band = area.value.band
 
 
 def _area_facts(location, racks: list, floor_count: int) -> list[tuple[str, str]]:
