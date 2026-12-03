@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from circuits.models import Circuit, ProviderNetwork
 from dcim.models import Device, Location, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count, Prefetch
+from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -205,6 +205,8 @@ class FloorView(generic.ObjectView):
             'field_filters': filters,
             'unplaced_count': unplaced_racks(instance, racks=racks).count(),
             'layers': instance.layers.filter(enabled=True),
+            # A drawing that is there but switched off is said, so an empty plan is not misread.
+            'hidden_layers': instance.layers.filter(enabled=False).count(),
             'show_runs': show_runs,
             'runs': runs,
             'exits': exits,
@@ -337,8 +339,9 @@ def _room(floor, placed, areas=()) -> dict:
         'y_ticks': metre_ticks(floor.depth_cm, step),
         'placed': placed,
         'areas': list(areas),
-        # Prefetched with only the layers that are drawn, for every floor in one query.
-        'layers': list(floor.layers.all()),
+        # Prefetched for every floor in one query. One switched off is not drawn, only counted.
+        'layers': [layer for layer in floor.layers.all() if layer.enabled],
+        'hidden_layers': sum(1 for layer in floor.layers.all() if not layer.enabled),
         'stats': floor_summary(floor, placed),
     }
 
@@ -360,11 +363,7 @@ def lens_index(request, site, within=None) -> dict:
         under = within.get_descendants(include_self=True)
         floors = floors.filter(location__in=under)
         racks = racks.filter(location__in=under)
-    floors = list(
-        floors.select_related('site', 'location').prefetch_related(
-            Prefetch('layers', queryset=FloorLayer.objects.filter(enabled=True))
-        )
-    )
+    floors = list(floors.select_related('site', 'location').prefetch_related('layers'))
     # Only what the reader may see is named: a building they may not view files its floors as
     # loose rather than putting its name in a heading.
     locations = {
