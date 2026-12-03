@@ -84,16 +84,20 @@ Optional: add a background plan (an image or a PDF) and put it to scale with **C
 
 Draw a floor for the whole site, with its site plan as the background, and a floor for each building, with its section. In the layout editor, the **Locations** panel offers the next level down: the buildings of the site on the site plan, the storeys of a building on its section, the rooms of a storey on its plan. Put each one down where it is drawn and pull its corners to its outline. The plan then colours every building and every storey by what is in it, **space** or **power** of all the racks inside, or by its **status** or **tenant**, and a click on one opens its floor. A site with a site plan opens on it from the world map.
 
+Coming from netbox-map? `python manage.py lens_import_netbox_map` puts its floor plan links on the matching floors as locations, and brings a plan's background image to a floor that has none (`--racks` also places the racks of its rack tiles). It only adds, and it writes nothing without `--commit`.
+
 For the development stack, the demo database, and the commands that populate it, see [docs/development.md](docs/development.md).
 
 ## Where the ideas come from
 
 <details>
-<summary>net3d, NetBox Labs Visual Explorer, netbox-floorplan-plugin and netbox-demo-data</summary>
+<summary>net3d, NetBox Labs Visual Explorer, netbox-floorplan-plugin, netbox-map, Nautobot's location floor plan and netbox-demo-data</summary>
 
 - **[net3d](https://github.com/hervehildenbrand/net3d)**: the zoom-through navigation, cable tracing and power chains. Not its architecture, which is a standalone Node app reading the REST API from outside.
 - **[NetBox Labs Visual Explorer](https://netboxlabs.com/docs/visual-explorer/floorplans/)**: the geometry model, one queryable row per placement. Its floorplan has no colourings, which is our reason to exist.
 - **[netbox-floorplan-plugin](https://github.com/netbox-community/netbox-floorplan-plugin)**: read as a one-shot importer. Its plan is a Fabric.js blob with no coordinate columns, so a colouring over it would be a JSON walk per rack.
+- **[netbox-map](https://github.com/DenDanskeMine/netbox-map)**: a plan on every level, from the site plan down to the room, joined by tiles that open the next plan. Here the links are areas of the locations NetBox already has, coloured by what is in them, and the way back up is the location tree rather than a tile on each plan. `lens_import_netbox_map` reads its links.
+- **[Nautobot location floor plan](https://github.com/tanganellilore/nautobot-app-location-floor-plan)**: a location drawn on the plan of a location above it, as an outline.
 - **[netbox-demo-data](https://github.com/netbox-community/netbox-demo-data)**: what everything is tested against.
 
 </details>

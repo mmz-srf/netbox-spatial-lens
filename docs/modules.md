@@ -13,6 +13,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `floor_scene` | A floor in millimetres for the 3D drawing: cabinets, the background layers, the arcs between racks and the cabling to the walls, and each rack's devices for the Devices view |
 | `cabling` / `ports` / `power` / `floor_cabling` | Resolved in bulk, never per object |
 | `tracing` | Following a path end to end, and a power chain past the PDU |
+| `integrations` | Reading other plugins' plans: netbox-floorplan's canvas, and netbox-map's grid and link tiles for `lens_import_netbox_map` |
 | `extend` | The public interface for another plugin: what a colouring is written with |
 | `colouring` | What every colouring shares: levels, readings, bands and scales, the context, the legend rules, and the one registry that finds the `spatial_lens` module of each installed app |
 | `rack_colourings` / `device_colourings` / `site_colourings` / `circuit_colourings` / `location_colourings` | The built-in colourings of each level |
