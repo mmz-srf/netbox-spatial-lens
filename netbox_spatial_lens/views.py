@@ -211,6 +211,8 @@ class FloorView(generic.ObjectView):
             'field_filters': filters,
             'unplaced_count': unplaced_racks(instance, racks=racks).count(),
             'layers': instance.layers.filter(enabled=True),
+            # A drawing that is there but switched off is said, so an empty plan is not misread.
+            'hidden_layers': instance.layers.filter(enabled=False).count(),
             'show_runs': show_runs,
             'runs': runs,
             'exits': exits,
@@ -334,8 +336,9 @@ def _room(floor, placed, location=None, areas=()) -> dict:
         'y_ticks': metre_ticks(floor.depth_cm, step),
         'placed': placed,
         'areas': list(areas),
-        # Prefetched with only the layers that are drawn, for every floor in one query.
-        'layers': list(floor.layers.all()),
+        # Prefetched for every floor in one query. One switched off is not drawn, only counted.
+        'layers': [layer for layer in floor.layers.all() if layer.enabled],
+        'hidden_layers': sum(1 for layer in floor.layers.all() if not layer.enabled),
         'stats': floor_summary(floor, placed),
     }
 
@@ -352,9 +355,10 @@ def lens_index(request, site, within=None) -> dict:
         under = within.get_descendants(include_self=True)
         floors = floors.filter(location__in=under)
         racks = racks.filter(location__in=under)
+    # Every layer the reader may view, shown or not: one switched off is counted, not drawn.
     floors = list(
         floors.select_related('site', 'location').prefetch_related(
-            Prefetch('layers', queryset=FloorLayer.objects.restrict(request.user, 'view').filter(enabled=True))
+            Prefetch('layers', queryset=FloorLayer.objects.restrict(request.user, 'view'))
         )
     )
     # A building the reader may not view files its floors as loose, so no heading names it.
