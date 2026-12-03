@@ -526,28 +526,8 @@
    * Saving
    * ------------------------------------------------------------------- */
 
-  /* NetBox sets CSRF_COOKIE_HTTPONLY, so document.cookie cannot see the token and the write
-     comes back 403 "CSRF Failed". The hidden input Django renders is the readable copy. */
-  function csrfToken() {
-    const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
-    return input ? input.value : '';
-  }
-
-  async function request(method, url, body) {
-    const response = await fetch(url, {
-      method: method,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': csrfToken(),
-      },
-      credentials: 'same-origin',
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!response.ok) {
-      throw new Error(`${method} ${url} returned ${response.status}`);
-    }
-    return response.status === 204 ? null : response.json();
-  }
+  // The CSRF token and the JSON round trip, shared with the Port layout editor (`request.js`).
+  const request = window.lensRequest;
 
   /* The REST API keys a placement by its own id, not by the rack, so an update and a delete
      both need one. The whole floor is read in one request rather than one per rack: saving a

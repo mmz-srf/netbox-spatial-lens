@@ -618,6 +618,133 @@ a.lens-card__action:hover {
   pointer-events: none;
 }
 
+/* The Port layout tab of a device type: the face beside the list of its ports. */
+.lens-faceplate__body {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.lens-faceplate__stage {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lens-faceplate__stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--lens-border);
+  border-radius: .25rem;
+  touch-action: none;
+  user-select: none;
+}
+
+.lens-faceplate__stage svg.is-editable {
+  cursor: crosshair;
+}
+
+.lens-faceplate__face {
+  fill: var(--lens-subtle-bg-strong);
+}
+
+.lens-faceplate__missing {
+  font-size: 6px;
+  fill: var(--lens-muted);
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.lens-faceplate__box {
+  fill: var(--lens-accent);
+  fill-opacity: .25;
+  stroke: var(--lens-accent);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.is-editable .lens-faceplate__box {
+  cursor: move;
+}
+
+.lens-faceplate__rect.is-picked .lens-faceplate__box {
+  fill-opacity: .4;
+}
+
+.lens-faceplate__rect.is-selected .lens-faceplate__box {
+  fill-opacity: .5;
+  stroke-width: 2px;
+}
+
+.lens-faceplate__handle {
+  fill: var(--lens-accent);
+  cursor: nwse-resize;
+}
+
+.lens-faceplate__spread {
+  width: auto;
+}
+
+.lens-faceplate__list {
+  flex: 0 0 15rem;
+  max-height: 34rem;
+  overflow-y: auto;
+}
+
+.lens-faceplate__kind {
+  margin: .25rem 0;
+  font-size: .75rem;
+  color: var(--lens-muted);
+  text-transform: uppercase;
+}
+
+.lens-faceplate__port {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  width: 100%;
+  padding: .1rem .4rem;
+  font-size: .8125rem;
+  text-align: left;
+  color: var(--lens-text);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: .25rem;
+}
+
+.lens-faceplate__port:hover {
+  background: var(--lens-subtle-bg);
+}
+
+.lens-faceplate__port.is-placed .lens-faceplate__name {
+  color: var(--lens-muted);
+}
+
+.lens-faceplate__port.is-picked {
+  background: var(--lens-subtle-bg-strong);
+}
+
+.lens-faceplate__port.is-selected {
+  border-color: var(--lens-accent);
+}
+
+.lens-faceplate__where {
+  font-size: .6875rem;
+  color: var(--lens-muted);
+}
+
+@media (max-width: 768px) {
+  .lens-faceplate__body {
+    flex-direction: column;
+  }
+
+  .lens-faceplate__list {
+    flex-basis: auto;
+    width: 100%;
+    max-height: 16rem;
+  }
+}
+
 /* ==========================================================================
  * 2. The floor plan
  * ======================================================================= */

@@ -199,6 +199,10 @@ class CableRun:
     # The far end's id, so a trace can light the port the cable arrives at; None when the reader
     # may not see it.
     peer_termination_id: int | None = None
+    # The ports' own names, without the label `local_name` may add, which is how a face layout
+    # names a port; empty for a far end the reader may not see.
+    termination_name: str = ''
+    peer_termination_name: str = ''
 
     @property
     def kind_label(self) -> str:
@@ -335,12 +339,13 @@ def build_runs(
         peer_device = getattr(peer.obj, 'device', None)
         if peer.device_id and peer.device_id not in visible:
             peer_device, peer_name, peer_port_name, peer_rack = None, RESTRICTED_LABEL, RESTRICTED_LABEL, None
-            peer_termination_id = None
+            peer_termination_id, peer_termination_name = None, ''
         else:
             peer_name = f'{peer_device} \u00b7 {peer.obj}' if peer_device else str(peer.obj)
             peer_port_name = str(peer.obj)
             peer_rack = racks.get(peer.rack_id)
             peer_termination_id = peer.object_id
+            peer_termination_name = getattr(peer.obj, 'name', '')
         runs.append(
             CableRun(
                 cable=cables.get(cable_id),
@@ -357,6 +362,8 @@ def build_runs(
                 termination_id=local.object_id,
                 peer_termination_type=f'{peer.obj._meta.app_label}.{peer.obj._meta.model_name}',
                 peer_termination_id=peer_termination_id,
+                termination_name=getattr(local.obj, 'name', ''),
+                peer_termination_name=peer_termination_name,
             )
         )
 

@@ -5,6 +5,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | Module | Holds |
 |---|---|
 | `models` | `Floor`, `RackPlacement` and `FloorLayer`, geometry only |
+| `faceplate` | Where each port sits on the front or rear of its device type: the `FaceLayout` model and its rules (`geometry`), its REST API, and the Port layout tab |
 | `signals` | Removing a background image from storage when no layer uses it any more |
 | `layout` / `world` | Turning those into a drawing |
 | `elevation` / `scene` | A rack in rack units, then the same rack in millimetres for the 3D drawing, with every cable routed through the cable managers |
@@ -33,6 +34,8 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations, and the traced path, whose state it owns and announces to the drawing |
 | `world.js` | The MapLibre globe, and the message shown when it cannot be drawn |
 | `editor.js` | Dragging and saving a placement |
+| `faceplate.js` | The Port layout tab: placing, sizing and spreading the ports of a device type on its images, and saving each face |
+| `request.js` | Writing through the REST API from a page, with the CSRF token, shared by both editors |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |
 | `layer_upload.js` | A PDF chosen on the layer form, converted to PNG with pdf.js before it is sent |
 | `lens.css` | The styles of every page, drawn from the palette's CSS variables |

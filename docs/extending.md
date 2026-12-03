@@ -300,4 +300,16 @@ Positions and sizes are in centimetres from the room's top-left corner. A rack's
 | `cabinet` | The cabinet in millimetres, centred on its footprint with its front towards +z: `width`, `depth`, `height`, `plinth`, `interior`, `faceplate`, `frontRailZ`, `rearRailZ` |
 | `devices` | For each mounted device: `id`, `label`, `url`, `assetTag`, `box` (centre x, y, z and width, height, depth, in the cabinet's millimetres), `facing` (`front` or `rear`), `images` (`front` and `rear` URLs, empty when the device type has none), `colour` and `facts` |
 
-The three models also have the usual NetBox endpoints: `floors`, `rack-placements` and `floor-layers` under `/api/plugins/spatial-lens/`.
+The models also have the usual NetBox endpoints: `floors`, `rack-placements`, `floor-layers` and `face-layouts` under `/api/plugins/spatial-lens/`.
+
+## Place ports through the REST API
+
+`/api/plugins/spatial-lens/face-layouts/` holds where the ports of a device type sit on its front and its rear, one object per face: what the **Port layout** tab of a device type edits and the rack view reads. Filter by `device_type_id` and `face`.
+
+| Field | Holds |
+|---|---|
+| `device_type` | The device type, by id when written |
+| `face` | `front` or `rear`, as NetBox names the faces of a device; one object per face of a device type |
+| `ports` | A list of ports, each `kind`, `name`, `x`, `y`, `w` and `h` |
+
+A port is named by `kind` and the `name` of its template, so one layout serves every device of the type. The kinds are named as the sections of a devicetype-library definition: `interfaces`, `front-ports`, `rear-ports`, `console-ports`, `console-server-ports`, `power-ports` and `power-outlets`. `x`, `y`, `w` and `h` are the port's rectangle in fractions of the face, from its top-left corner as the face is seen from its own side, so `x` runs from the left of the front seen from in front and from the left of the rear seen from behind. The face is the device type's image as the rack view draws it: stretched over a 19-inch faceplate, ears included, as tall as the device type's units. A rectangle must lie inside the face, and a port is placed once per face; a layout that breaks either rule is refused with a 400 that names the port.

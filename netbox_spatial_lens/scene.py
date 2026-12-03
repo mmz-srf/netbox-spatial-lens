@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from netbox.plugins import get_plugin_config
 
 from netbox_spatial_lens.elevation import RackElevation, unit_offset
+from netbox_spatial_lens.faceplate.geometry import PortRect, place_of
 from netbox_spatial_lens.geometry import MM_PER_INCH, natural_key, rack_footprint_cm
 
 __all__ = (
@@ -34,6 +35,7 @@ __all__ = (
     'build_scene',
     'cabinet_height',
     'device_box',
+    'face_point',
     'scene_device',
 )
 
@@ -480,43 +482,95 @@ def _port_side(termination_type: str, mounted, front_roles: Sequence[str]) -> st
     if face is None:
         slug = mounted.device.role.slug
         face = FRONT if any(word and word in slug for word in front_roles) else REAR
+    return _cabinet_side(face, mounted)
+
+
+def _cabinet_side(face: str, mounted) -> str:
+    """The side of the cabinet a face of a device looks out of: turned round on a device mounted on the rear."""
     if mounted.face == REAR:
         return REAR if face == FRONT else FRONT
     return face
 
 
-def _sides(runs, mounted_by_id: dict, front_roles: Sequence[str]) -> dict[tuple[int, int], str]:
+def _ends(run, placed) -> list[tuple[int, str, str]]:
+    """The ends of a run on devices drawn in this cabinet, as (device id, termination type, port name)."""
+    ends = [(run.local_device.pk, run.termination_type, run.termination_name)]
+    if _is_internal(run, placed):
+        ends.append((run.peer_device.pk, run.peer_termination_type, run.peer_termination_name))
+    return ends
+
+
+def _stored_places(runs, mounted_by_id: dict, layouts) -> dict[tuple[int, int], tuple[str, PortRect]]:
+    """
+    The cable ends whose port has a stored place, keyed by (cable id, device id): the side of the
+    cabinet the port is on, and its rectangle on that face.
+    """
+    places = {}
+    if not layouts:
+        return places
+    for run in runs:
+        for device_id, termination_type, name in _ends(run, mounted_by_id):
+            mounted = mounted_by_id[device_id]
+            found = place_of(layouts, mounted.device.device_type_id, termination_type, name)
+            if found is not None:
+                face, rect = found
+                places[(run.cable.pk, device_id)] = (_cabinet_side(face, mounted), rect)
+    return places
+
+
+def _sides(
+    runs, mounted_by_id: dict, front_roles: Sequence[str], places: dict | None = None
+) -> dict[tuple[int, int], str]:
     """
     The side of the cabinet each cable leaves each device from, keyed by (cable id, device id).
 
-    An empty `front_cabled_roles` turns the rule off, for every kind of port and whichever way
-    round a device is mounted: each cable then leaves from the back of the rack, which is the
-    drawing as it was before the setting.
+    A port with a stored place is on the face it was placed on, whatever the setting says. For
+    the rest, an empty `front_cabled_roles` turns the rule off, for every kind of port and
+    whichever way round a device is mounted: each cable then leaves from the back of the rack,
+    which is the drawing as it was before the setting.
     """
+    places = places or {}
 
-    def side(termination_type: str, device_id: int) -> str:
+    def side(cable_id: int, termination_type: str, device_id: int) -> str:
+        if (cable_id, device_id) in places:
+            return places[(cable_id, device_id)][0]
         if not front_roles:
             return REAR
         return _port_side(termination_type, mounted_by_id[device_id], front_roles)
 
-    sides = {}
-    for run in runs:
-        sides[(run.cable.pk, run.local_device.pk)] = side(run.termination_type, run.local_device.pk)
-        if _is_internal(run, mounted_by_id):
-            sides[(run.cable.pk, run.peer_device.pk)] = side(run.peer_termination_type, run.peer_device.pk)
-    return sides
+    return {
+        (run.cable.pk, device_id): side(run.cable.pk, termination_type, device_id)
+        for run in runs
+        for device_id, termination_type, _ in _ends(run, mounted_by_id)
+    }
+
+
+def face_point(box: Box, side: str, rect: PortRect) -> tuple[float, float, float]:
+    """
+    The centre of a stored port rectangle on the face of a device box, in millimetres.
+
+    The rectangle is measured as its face is seen from its own side of the cabinet, from the
+    top-left corner, so on the rear face its x runs the other way in the cabinet's frame.
+    """
+    cx, cy = rect.centre
+    across = box.w * (cx - 0.5)
+    x = box.x + across if side == FRONT else box.x - across
+    return (x, box.y + box.h * (0.5 - cy), box.face_z(side))
 
 
 def _exit_points(
-    runs, boxes: dict[int, Box], sides: dict[tuple[int, int], str]
+    runs, boxes: dict[int, Box], sides: dict[tuple[int, int], str], places: dict | None = None
 ) -> dict[tuple[int, int], tuple[float, float, float]]:
     """
     Where each cable leaves each device it is plugged into, keyed by (cable id, device id).
 
-    NetBox does not record where a port sits on a faceplate, so the ends on one face of a device
-    are spread evenly across it, in port order. Power ports go to the left, where the power
-    manager is, so the leads do not cross the data cables on their way out.
+    A port with a stored place is where its cable leaves. NetBox does not record where the other
+    ports sit on a faceplate, so the rest of the ends on one face of a device are spread evenly
+    across it, in port order. Power ports go to the left, where the power manager is, so the
+    leads do not cross the data cables on their way out.
     """
+    places = places or {}
+    points = {}
     ends: dict[tuple[int, str], list[tuple[bool, list, int]]] = {}
     for run in runs:
         is_data = MANAGER_OF_KIND.get(run.kind, RIGHT) == RIGHT
@@ -524,10 +578,13 @@ def _exit_points(
         if _is_internal(run, boxes):
             attached.append((run.peer_device.pk, run.peer_port_name))
         for device_id, port_name in attached:
-            side = sides[(run.cable.pk, device_id)]
+            key = (run.cable.pk, device_id)
+            side = sides[key]
+            if key in places:
+                points[key] = face_point(boxes[device_id], side, places[key][1])
+                continue
             ends.setdefault((device_id, side), []).append((is_data, natural_key(port_name), run.cable.pk))
 
-    points = {}
     for (device_id, side), face_ends in ends.items():
         box = boxes[device_id]
         usable = box.w - 2 * EAR_MM
@@ -553,7 +610,13 @@ def _end_label(run) -> str:
     return run.peer_name
 
 
-def _route(frame: CabinetFrame, runs, boxes: dict[int, Box], sides: dict[tuple[int, int], str]) -> list[SceneCable]:
+def _route(
+    frame: CabinetFrame,
+    runs,
+    boxes: dict[int, Box],
+    sides: dict[tuple[int, int], str],
+    places: dict | None = None,
+) -> list[SceneCable]:
     """
     The path of every cable. One runs up or down a lane on the side of the cabinet it leaves
     its device from. Where its far end is on the other side, it passes the devices there in
@@ -561,7 +624,7 @@ def _route(frame: CabinetFrame, runs, boxes: dict[int, Box], sides: dict[tuple[i
     side of a cabinet rather than through it. The cables that do so at one height each take a
     line of their own (`CabinetFrame.crossing`).
     """
-    exits = _exit_points(runs, boxes, sides)
+    exits = _exit_points(runs, boxes, sides, places)
     # Lanes are handed out in the order the cables leave the rack from the top down, so
     # neighbouring devices get neighbouring lanes and their vertical runs stay side by side.
     ordered = sorted(runs, key=lambda r: (-boxes[r.local_device.pk].y, natural_key(r.local_name)))
@@ -615,9 +678,12 @@ def _band_box(frame: CabinetFrame, band) -> Box:
     )
 
 
-def build_scene(elevation: RackElevation) -> RackScene:
+def build_scene(elevation: RackElevation, layouts: dict | None = None) -> RackScene:
     """
     Lay a rack out in 3D, from the elevation of it the reader is allowed to see.
+
+    `layouts` are the stored faces of the rack's device types the reader may see, as
+    `faceplate.models.layouts_for` reads them; a cable plugged into a placed port leaves from it.
     """
     rack = elevation.rack
     frame = CabinetFrame(rack)
@@ -628,7 +694,8 @@ def build_scene(elevation: RackElevation) -> RackScene:
     # A run the elevation could not attach to a cable row has nothing to be picked by.
     runs = [run for run in elevation.runs if run.cable is not None and run.local_device.pk in boxes]
     front_roles = [str(word).lower() for word in get_plugin_config('netbox_spatial_lens', 'front_cabled_roles') or []]
-    sides = _sides(runs, mounted_by_id, front_roles)
+    places = _stored_places(runs, mounted_by_id, layouts)
+    sides = _sides(runs, mounted_by_id, front_roles, places)
 
     return RackScene(
         rack=rack,
@@ -638,7 +705,7 @@ def build_scene(elevation: RackElevation) -> RackScene:
             for unit in range(rack.starting_unit, rack.starting_unit + rack.u_height)
         ],
         devices=devices,
-        cables=_route(frame, runs, boxes, sides),
+        cables=_route(frame, runs, boxes, sides, places),
         reservations=[
             SceneBand(box=_band_box(frame, band), label=band.label, reservation=band.reservation)
             for band in elevation.reservations

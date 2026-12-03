@@ -24,6 +24,8 @@ from netbox_spatial_lens import filtersets, forms, tables
 from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.elevation import build_elevation, rack_summary
+from netbox_spatial_lens.faceplate import views as faceplate_views  # noqa: F401  (registers the Port layout tab)
+from netbox_spatial_lens.faceplate.models import FaceLayout, layouts_for
 from netbox_spatial_lens.field_filters import cells_for, field_filters
 from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs, cabling_facts, cabling_legend
 from netbox_spatial_lens.floor_scene import build_floor_scene
@@ -387,6 +389,12 @@ class RackLensView(generic.ObjectView):
                 runs_by_device.setdefault(run.peer_device.pk, []).append(run)
 
         stage = three_stage()
+        # Where the ports sit on the faces of the rack's device types, in one query, and only the
+        # layouts the reader may see: without them a cable leaves from where it always did.
+        layouts = layouts_for(
+            {mounted.device.device_type_id for mounted in devices},
+            FaceLayout.objects.restrict(request.user, 'view'),
+        )
 
         return {
             'elevation': elevation,
@@ -407,7 +415,7 @@ class RackLensView(generic.ObjectView):
             'three_imports': stage.imports,
             'rack3d_config': {
                 **stage.config,
-                'scene': build_scene(elevation).as_json(),
+                'scene': build_scene(elevation, layouts=layouts).as_json(),
                 # The drawing lights and tints its own meshes, so it needs the colours a
                 # stylesheet would otherwise have painted: the selection in both themes, and
                 # the red reserved units are drawn in.

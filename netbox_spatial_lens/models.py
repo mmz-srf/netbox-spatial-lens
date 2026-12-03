@@ -19,8 +19,10 @@ from django.urls import reverse
 from netbox.models import NetBoxModel, PrimaryModel
 
 from netbox_spatial_lens.choices import MeasurementUnitChoices
+from netbox_spatial_lens.faceplate.models import FaceLayout
 
 __all__ = (
+    'FaceLayout',
     'Floor',
     'FloorLayer',
     'RackPlacement',

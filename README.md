@@ -60,13 +60,13 @@ The room in 3D, every rack a cabinet at its real position, rotation and height, 
 
 ### The rack
 
-The cabinet in 3D, with the real front and rear images of each device type, every cable run through the cable managers, and reserved and free units. Turn it, move it and zoom, or jump to the front, the rear or the side. Devices are coloured by **role**, **status**, **tenant**, **cabling**, **power** or **redundancy**: which devices reach only one power feed. Find devices by name or asset tag, and narrow them by tag or custom field. It needs WebGL and Three.js, which loads from a CDN by default or from your own copy.
+The cabinet in 3D, with the real front and rear images of each device type, every cable run through the cable managers, and reserved and free units. Turn it, move it and zoom, or jump to the front, the rear or the side. Devices are coloured by **role**, **status**, **tenant**, **cabling**, **power** or **redundancy**: which devices reach only one power feed. Find devices by name or asset tag, and narrow them by tag or custom field. Place each port on the front or rear image of its device type, in the device type's **Port layout** tab, and its cable leaves from that port. It needs WebGL and Three.js, which loads from a CDN by default or from your own copy.
 
 ![Rack C04, a 48U cabinet of 49 devices seen from behind and to the side, the switches wearing their real rear panels, the data cables dressed up one cable manager and the power leads up the other, and the two uplinks leaving through the roof, beside the port allocation and cabling panels](docs/images/rack.png)
 
 ### On every level
 
-In the rack, click a cable, or a row of the cabling list, to trace it end to end, through patch panels and out to a provider, or along a power chain from socket to feed. On the floor, a cable leaving the room opens the cable, or the circuit it reaches.
+In the rack, click a cable, or a row of the cabling list, to trace it end to end, through patch panels and out to a provider, or along a power chain from socket to feed. Every cable of the path in the rack lights up, and the ports it passes are ringed and numbered by hop. On the floor, a cable leaving the room opens the cable, or the circuit it reaches.
 
 ## Getting started
 

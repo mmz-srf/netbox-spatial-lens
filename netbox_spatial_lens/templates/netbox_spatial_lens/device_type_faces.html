@@ -1,0 +1,93 @@
+{% extends 'generic/object.html' %}
+{% load lens %}
+
+{% block head %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
+  {% include 'netbox_spatial_lens/inc/palette.html' %}
+{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col">
+    <div class="card lens-faceplate" data-lens-faceplate>
+      <div class="card-body">
+        {% if not drawn %}
+          <p class="text-muted mb-0">
+            This device type takes no rack units, so the rack view draws no face for it and there
+            is nothing to place a port on.
+          </p>
+        {% elif not port_groups %}
+          <p class="text-muted mb-0">
+            This device type has no port templates. Add its interfaces, front and rear ports,
+            console and power ports to it, and they can be placed here.
+          </p>
+        {% else %}
+          <div class="lens-toolbar">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Face">
+              <button type="button" class="btn btn-outline-secondary active" data-lens-side="front" aria-pressed="true">Front</button>
+              <button type="button" class="btn btn-outline-secondary" data-lens-side="rear" aria-pressed="false">Rear</button>
+            </div>
+            <div class="input-group input-group-sm lens-faceplate__spread" data-lens-editing>
+              <select class="form-select form-select-sm" data-lens-spread-pattern aria-label="How to spread the ports">
+                <option value="row">In one row</option>
+                <option value="pairs">In two rows, alternating</option>
+              </select>
+              <button type="button" class="btn btn-outline-secondary" data-lens-spread
+                      title="Spread the ports picked in the list between the first and the last of them.">Spread</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-lens-remove data-lens-editing
+                    title="Take the selected port off this face (Delete).">
+              <i class="mdi mdi-close"></i> Remove
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-lens-undo data-lens-editing
+                    title="Undo (Ctrl+Z)."><i class="mdi mdi-undo"></i> Undo</button>
+            <span class="lens-toolbar__spacer"></span>
+            <span class="small text-muted" data-lens-status role="status"></span>
+            <button type="button" class="btn btn-sm btn-primary" data-lens-save data-lens-editing>
+              <i class="mdi mdi-content-save"></i> Save
+            </button>
+          </div>
+
+          <div class="lens-faceplate__body">
+            <div class="lens-faceplate__stage">
+              <svg data-lens-face-svg role="img" aria-label="The face of the device type, with its ports"></svg>
+            </div>
+            <div class="lens-faceplate__list" data-lens-port-list>
+              {% for kind, label, names in port_groups %}
+                <h6 class="lens-faceplate__kind">{{ label }}</h6>
+                <ul class="list-unstyled mb-2">
+                  {% for name in names %}
+                    <li>
+                      <button type="button" class="lens-faceplate__port" data-kind="{{ kind }}" data-name="{{ name }}">
+                        <span class="lens-faceplate__name">{{ name }}</span>
+                        <span class="lens-faceplate__where" data-lens-where></span>
+                      </button>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% endfor %}
+            </div>
+          </div>
+
+          <p class="text-muted small mt-2 mb-0">
+            Pick a port in the list and click on the face where it is; the next port of the list is
+            picked for you. Drag a port to move it and its corner to size it, or nudge it with the
+            arrow keys. Shift-click a second port in the list to pick a run of them, place the first
+            and the last, and Spread places the rest between them. The rack view lets each cable
+            leave from the port it is plugged into.
+          </p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% comment %}
+NetBox sets CSRF_COOKIE_HTTPONLY, so the editor reads the token from this hidden input.
+{% endcomment %}
+<form class="d-none">{% csrf_token %}</form>
+{{ faceplate_config|json_script:"lens-faceplate-config" }}
+<script src="{% lens_static 'netbox_spatial_lens/request.js' %}" defer></script>
+<script src="{% lens_static 'netbox_spatial_lens/faceplate.js' %}" defer></script>
+{% endblock %}
