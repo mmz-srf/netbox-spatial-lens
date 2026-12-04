@@ -2,9 +2,12 @@ from dcim.api.serializers import LocationSerializer, RackSerializer, SiteSeriali
 from netbox.api.serializers import NetBoxModelSerializer
 from rest_framework import serializers
 
+# NetBox finds a model's serializer by its name in this module, to delete and to send events.
+from netbox_spatial_lens.faceplate.api import FaceLayoutSerializer
 from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
 
 __all__ = (
+    'FaceLayoutSerializer',
     'FloorLayerSerializer',
     'FloorSerializer',
     'RackPlacementSerializer',

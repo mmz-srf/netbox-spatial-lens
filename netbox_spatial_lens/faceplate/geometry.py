@@ -20,6 +20,7 @@ from netbox_spatial_lens.geometry import MM_PER_INCH
 __all__ = (
     'DEFAULT_SIZE_MM',
     'FACE_WIDTH_MM',
+    'KIND_NAMES',
     'PORT_KINDS',
     'PortRect',
     'place_of',
@@ -54,8 +55,13 @@ DEFAULT_SIZE_MM = {
     'power-outlets': (28.0, 22.0),
 }
 
+# The kinds, as a layout writes them, for the messages and the help text that name them.
+KIND_NAMES = ', '.join(DEFAULT_SIZE_MM)
+
 # More than any device type has ports on one face, and few enough that a stored row stays small.
 MAX_PORTS = 2048
+# How many bad ports one refusal names before it only counts the rest.
+MAX_LISTED = 20
 # A rectangle dragged to the very edge lands a hair past 1 in floating point.
 EDGE = 1e-6
 
@@ -87,25 +93,36 @@ def validate_ports(ports) -> None:
     if len(ports) > MAX_PORTS:
         raise ValidationError({'ports': f'At most {MAX_PORTS} ports fit on one face.'})
 
+    # Every bad port is named in one answer, so a long layout is not fixed one round trip a port.
     seen = set()
-    for index, entry in enumerate(ports):
-        where = f'Port {index + 1}'
-        if not isinstance(entry, Mapping):
-            raise ValidationError({'ports': f'{where} must be an object.'})
-        kind, name = entry.get('kind'), entry.get('name')
-        if kind not in DEFAULT_SIZE_MM:
-            raise ValidationError({'ports': f'{where} has an unknown kind {kind!r}.'})
-        if not isinstance(name, str) or not name.strip() or len(name) > 64:
-            raise ValidationError({'ports': f'{where} needs a name of up to 64 characters.'})
-        values = [entry.get(key) for key in ('x', 'y', 'w', 'h')]
-        if not all(isinstance(v, Real) and not isinstance(v, bool) for v in values):
-            raise ValidationError({'ports': f'{where} ({name}) needs x, y, w and h as numbers.'})
-        x, y, w, h = values
-        if w <= 0 or h <= 0 or x < 0 or y < 0 or x + w > 1 + EDGE or y + h > 1 + EDGE:
-            raise ValidationError({'ports': f'{where} ({name}) must lie inside the face.'})
-        if (kind, name) in seen:
-            raise ValidationError({'ports': f'{name} is placed twice among the {kind}.'})
-        seen.add((kind, name))
+    problems = [problem for index, entry in enumerate(ports) if (problem := _problem(index, entry, seen))]
+    if len(problems) > MAX_LISTED:
+        problems = [*problems[:MAX_LISTED], f'And {len(problems) - MAX_LISTED} more.']
+    if problems:
+        raise ValidationError({'ports': problems})
+
+
+def _problem(index: int, entry, seen: set) -> str | None:
+    """What is wrong with one entry of a layout, or None; `seen` collects the ports already placed."""
+    where = f'Port {index + 1}'
+    if not isinstance(entry, Mapping):
+        return f'{where} must be an object.'
+    kind, name = entry.get('kind'), entry.get('name')
+    if not isinstance(name, str) or not name.strip() or len(name) > 64:
+        return f'{where} needs a name of up to 64 characters.'
+    where = f'{where} ({name})'
+    if kind not in DEFAULT_SIZE_MM:
+        return f'{where} has the unknown kind {kind!r}; a kind is one of {KIND_NAMES}.'
+    values = [entry.get(key) for key in ('x', 'y', 'w', 'h')]
+    if not all(isinstance(v, Real) and not isinstance(v, bool) for v in values):
+        return f'{where} needs x, y, w and h as numbers.'
+    x, y, w, h = values
+    if w <= 0 or h <= 0 or x < 0 or y < 0 or x + w > 1 + EDGE or y + h > 1 + EDGE:
+        return f'{where} must lie inside the face.'
+    if (kind, name) in seen:
+        return f'{where} is placed twice among the {kind}.'
+    seen.add((kind, name))
+    return None
 
 
 def rects_of(ports: list) -> dict[tuple[str, str], PortRect]:

@@ -9,8 +9,10 @@ from dcim.models import Device, InterfaceTemplate
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 from django.urls import reverse
+from utilities.api import get_serializer_for_model
 
 from netbox_spatial_lens.elevation import build_elevation
+from netbox_spatial_lens.faceplate.api import FaceLayoutSerializer
 from netbox_spatial_lens.faceplate.geometry import PortRect, place_of, validate_ports
 from netbox_spatial_lens.faceplate.models import FaceLayout, layouts_for
 from netbox_spatial_lens.scene import FRONT, REAR, Box, build_scene, face_point
@@ -61,6 +63,27 @@ class PortRulesTest(SimpleTestCase):
     def test_a_number_given_as_text_is_refused(self):
         with self.assertRaises(ValidationError):
             validate_ports([port('eth0', x='0.1')])
+
+    def test_every_bad_port_is_named_at_once(self):
+        # A layout of 228 ports refused one port at a time takes 228 round trips to fix.
+        with self.assertRaises(ValidationError) as refused:
+            validate_ports([port('eth0', kind='fans'), port('eth1'), port('eth2', x=2)])
+        messages = refused.exception.message_dict['ports']
+        self.assertEqual(len(messages), 2)
+        self.assertIn('eth0', messages[0])
+        self.assertIn('eth2', messages[1])
+
+    def test_an_unknown_kind_names_the_kinds_there_are(self):
+        with self.assertRaises(ValidationError) as refused:
+            validate_ports([port('fan0', kind='fans')])
+        self.assertIn('interfaces', refused.exception.message_dict['ports'][0])
+        self.assertIn('power-outlets', refused.exception.message_dict['ports'][0])
+
+
+class FaceLayoutSerializerLookupTest(SimpleTestCase):
+    def test_netbox_finds_the_serializer_by_the_model(self):
+        # NetBox looks a model's serializer up in `<app>.api.serializers`, and a delete needs it.
+        self.assertIs(get_serializer_for_model(FaceLayout), FaceLayoutSerializer)
 
 
 class FacePointTest(SimpleTestCase):
@@ -201,7 +224,7 @@ class PortLayoutTabTest(ViewTestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(FaceLayout.objects.get().ports[0]['name'], 'Gi1/0/2')
+        self.assertEqual(FaceLayout.objects.get(device_type=self.device.device_type).ports[0]['name'], 'Gi1/0/2')
 
     def test_the_api_refuses_a_rectangle_past_the_edge(self):
         response = self.client.post(
@@ -212,6 +235,13 @@ class PortLayoutTabTest(ViewTestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_the_api_deletes_a_layout(self):
+        layout = FaceLayout.objects.create(device_type=self.device.device_type, face='front', ports=[])
+        url = reverse('plugins-api:netbox_spatial_lens-api:facelayout-detail', args=[layout.pk])
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, 204, response.content)
+        self.assertFalse(FaceLayout.objects.filter(pk=layout.pk).exists())
 
 
 class FaceLayoutVisibilityTest(ViewTestCase):

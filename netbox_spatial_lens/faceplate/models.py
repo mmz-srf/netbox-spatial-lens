@@ -13,7 +13,7 @@ from django.db import models
 from django.urls import reverse
 from netbox.models import NetBoxModel
 
-from netbox_spatial_lens.faceplate.geometry import PortRect, rects_of, validate_ports
+from netbox_spatial_lens.faceplate.geometry import KIND_NAMES, PortRect, rects_of, validate_ports
 
 __all__ = (
     'FaceLayout',
@@ -42,7 +42,10 @@ class FaceLayout(NetBoxModel):
     ports = models.JSONField(
         default=list,
         blank=True,
-        help_text='A list of {kind, name, x, y, w, h}, in fractions of the face from its top-left corner.',
+        help_text=(
+            'A list of {kind, name, x, y, w, h}, in fractions of the face from its top-left corner. '
+            f'A kind is one of {KIND_NAMES}.'
+        ),
     )
 
     class Meta:
