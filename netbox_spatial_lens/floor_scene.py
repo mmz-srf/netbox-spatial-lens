@@ -205,7 +205,7 @@ class SceneLayer:
 
 @dataclass
 class SceneArea:
-    """A location flat on the floor, as on the plan; `coloured` says whether a colouring was asked of it."""
+    """A location flat on the floor, as on the plan; `coloured` says whether a colouring was asked, `faint` draws it light."""
 
     area: object
     coloured: bool = False
@@ -218,7 +218,8 @@ class SceneArea:
             'name': area.location.name,
             'points': [[_mm(px), _mm(py)] for px, py in area.points],
             'centre': [_mm(x), _mm(y)],
-            'colour': area.colour if self.coloured and area.has_data else '',
+            'colour': area.colour if self.coloured else '',
+            'faint': not (self.coloured and area.has_data),
             'value': area.label if self.coloured else '',
             'band': area.band,
             'facts': [[str(label), str(value)] for label, value in area.facts],
