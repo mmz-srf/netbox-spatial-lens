@@ -409,19 +409,6 @@ class PlacedArea:
     url: str = ''
     # What the hover card lists of the location itself.
     area_facts: list = field(default_factory=list)
-    band: str = ''
-
-    @property
-    def colour(self) -> str:
-        return self.value.colour
-
-    @property
-    def label(self) -> str:
-        return self.value.label
-
-    @property
-    def has_data(self) -> bool:
-        return self.value.has_data
 
     @property
     def facts(self) -> list:

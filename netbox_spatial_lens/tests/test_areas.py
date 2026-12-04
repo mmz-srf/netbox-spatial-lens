@@ -88,18 +88,8 @@ class SceneAreaTest(SimpleTestCase):
         from netbox_spatial_lens.colouring import NO_READING
         from netbox_spatial_lens.floor_scene import SceneArea
 
-        entry = SceneArea(self.area(NO_READING), coloured=False).as_json()
+        entry = SceneArea(self.area(NO_READING)).as_json()
         self.assertEqual(entry['points'], [[0.0, 0.0], [1000.0, 0.0], [1000.0, 500.0], [0.0, 500.0]])
         self.assertEqual(entry['centre'], [500.0, 250.0])
         self.assertEqual(entry['url'], '/plugins/spatial-lens/floors/9/')
-        # Drawn without a colouring, an area has no colour of its own to wear.
-        self.assertEqual(entry['colour'], '')
-
-    def test_a_coloured_area_carries_its_reading(self):
-        from netbox_spatial_lens.colouring import Reading
-        from netbox_spatial_lens.floor_scene import SceneArea
-
-        entry = SceneArea(self.area(Reading('39% used', colour='#4c9f70')), coloured=True).as_json()
-        self.assertEqual(entry['colour'], '#4c9f70')
-        self.assertEqual(entry['value'], '39% used')
         self.assertIn(['Racks', '192'], entry['facts'])

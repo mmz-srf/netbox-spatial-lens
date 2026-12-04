@@ -53,9 +53,9 @@ def racks_under(locations: Iterable, racks=None) -> dict[int, list]:
     return result
 
 
-def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=None) -> dict[int, list[PlacedArea]]:
+def build_areas(floors: Sequence, racks=None, locations=None, user=None) -> dict[int, list[PlacedArea]]:
     """
-    The areas of several floors, by floor id, coloured by `colouring` of the locations level, or by none.
+    The areas of several floors, by floor id.
 
     `racks`, `locations` and `user` are what the reader may see, and nothing else is drawn or counted.
     """
@@ -96,26 +96,7 @@ def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=No
             )
         )
 
-    if colouring:
-        scopes = {floor.pk: floor for floor in floors}
-        for floor_id, areas in by_floor.items():
-            colour_areas(areas, colouring, contents, scope=scopes[floor_id], user=user)
     return by_floor
-
-
-def colour_areas(areas: Sequence[PlacedArea], colouring, contents, scope=None, user=None) -> None:
-    """Colour the areas of one floor, `scope`, in place; `contents` is from `racks_under`."""
-    if not areas:
-        return
-    readings = colouring.evaluate(
-        [area.location for area in areas],
-        scope=scope,
-        user=user,
-        racks={area.location.pk: contents.get(area.location.pk, []) for area in areas},
-    )
-    for area in areas:
-        area.value = readings[area.location.pk]
-        area.band = area.value.band
 
 
 def _area_facts(location, racks: list, floor_count: int) -> list[tuple[str, str]]:

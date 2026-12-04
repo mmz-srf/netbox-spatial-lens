@@ -86,13 +86,13 @@ class BuildAreasTest(CampusTestCase):
     def test_a_click_on_a_location_with_one_floor_opens_that_floor(self):
         storey = bind(make_floor(self.site, name='EG plan'), self.ground)
         self.area(self.section, self.ground).save()
-        (area,) = build_areas([self.section], None)[self.section.pk]
+        (area,) = build_areas([self.section])[self.section.pk]
         self.assertEqual(area.url, storey.get_absolute_url())
 
     def test_a_click_on_a_location_with_several_floors_or_none_opens_its_tab(self):
         # The building has its section; a second plan makes two.
         bind(make_floor(self.site, name='Second plan'), self.building)
-        areas = {a.location.pk: a for a in build_areas([self.areal], None)[self.areal.pk]}
+        areas = {a.location.pk: a for a in build_areas([self.areal])[self.areal.pk]}
         self.assertEqual(areas[self.building.pk].url, reverse('dcim:location_lens', args=[self.building.pk]))
         self.assertEqual(areas[self.other.pk].url, reverse('dcim:location_lens', args=[self.other.pk]))
 
@@ -112,7 +112,7 @@ class BuildAreasTest(CampusTestCase):
         grant(user, 'netbox_spatial_lens.locationplacement')
         from dcim.models import Rack
 
-        areas = build_areas([self.areal], None, racks=Rack.objects.restrict(user, 'view'), user=user)
+        areas = build_areas([self.areal], racks=Rack.objects.restrict(user, 'view'), user=user)
         (building,) = [a for a in areas[self.areal.pk] if a.location.pk == self.building.pk]
         self.assertIn(('Racks', '1'), building.facts)
         self.assertNotIn(hidden.name, str(building.facts))
@@ -121,20 +121,20 @@ class BuildAreasTest(CampusTestCase):
         user = create_test_user()
         grant(user, 'dcim.location', constraints={'name': 'Technik Center'})
         grant(user, 'netbox_spatial_lens.locationplacement')
-        areas = build_areas([self.areal], None, locations=Location.objects.restrict(user, 'view'), user=user)
+        areas = build_areas([self.areal], locations=Location.objects.restrict(user, 'view'), user=user)
         self.assertEqual([a.location.name for a in areas[self.areal.pk]], ['Technik Center'])
 
     def test_a_placement_the_reader_may_not_view_is_not_drawn(self):
         user = create_test_user()
         grant(user, 'dcim.location')
         grant(user, 'netbox_spatial_lens.locationplacement', constraints={'location__name': 'Hauptgebäude'})
-        areas = build_areas([self.areal], None, locations=Location.objects.restrict(user, 'view'), user=user)
+        areas = build_areas([self.areal], locations=Location.objects.restrict(user, 'view'), user=user)
         self.assertEqual([a.location.name for a in areas[self.areal.pk]], ['Hauptgebäude'])
 
     def test_the_cost_does_not_grow_with_the_areas(self):
         def cost():
             with CaptureQueriesContext(connection) as captured:
-                build_areas([self.areal, self.section], None)
+                build_areas([self.areal, self.section])
             return len(captured.captured_queries)
 
         before = cost()

@@ -152,7 +152,6 @@ class FloorView(generic.ObjectView):
         # The locations drawn on this floor: the buildings of a site plan, the storeys of a section.
         areas = build_areas(
             [instance],
-            None,
             racks=racks,
             locations=Location.objects.restrict(request.user, 'view'),
             user=request.user,
@@ -242,7 +241,7 @@ class FloorLayoutView(generic.ObjectView):
         devices = Device.objects.restrict(request.user, 'view')
         can_change_layers = request.user.has_perm('netbox_spatial_lens.change_floorlayer')
         locations = Location.objects.restrict(request.user, 'view')
-        areas = build_areas([instance], None, racks=racks, locations=locations, user=request.user)[instance.pk]
+        areas = build_areas([instance], racks=racks, locations=locations, user=request.user)[instance.pk]
         return {
             'areas': areas,
             'can_change_areas': request.user.has_perm('netbox_spatial_lens.change_locationplacement'),
@@ -382,7 +381,7 @@ def lens_index(request, site, within=None) -> dict:
         user=request.user,
     )
     visible_locations = Location.objects.restrict(request.user, 'view')
-    areas = build_areas(floors, None, racks=racks, locations=visible_locations, user=request.user)
+    areas = build_areas(floors, racks=racks, locations=visible_locations, user=request.user)
     rooms = {
         floor.pk: _room(floor, layouts[floor.pk], locations.get(floor.location_id), areas[floor.pk]) for floor in floors
     }
