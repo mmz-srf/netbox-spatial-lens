@@ -399,20 +399,15 @@ def outline_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
 
 @dataclass
 class PlacedArea:
-    """One location drawn on a floor: its outline, its reading, and where a click on it leads."""
+    """One location drawn on a floor: its outline, and where a click on it leads."""
 
     placement: object
     location: object
     points: list
-    value: object  # colouring.Reading
     # The floor drawn of this location, or its own Spatial Lens tab where it has none or several.
     url: str = ''
-    # What the hover card lists of the location itself.
-    area_facts: list = field(default_factory=list)
-
-    @property
-    def facts(self) -> list:
-        return [*self.value.facts, *self.area_facts]
+    # What the hover card lists of the location.
+    facts: list = field(default_factory=list)
 
     @property
     def points_attr(self) -> str:

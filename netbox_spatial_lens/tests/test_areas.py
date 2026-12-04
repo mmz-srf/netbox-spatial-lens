@@ -70,7 +70,7 @@ class AreaEditorScriptTest(SimpleTestCase):
 class SceneAreaTest(SimpleTestCase):
     """An area on the 3D floor: the same outline, colour and way in as on the plan, in millimetres."""
 
-    def area(self, value):
+    def area(self):
         from types import SimpleNamespace
 
         from netbox_spatial_lens.geometry import PlacedArea
@@ -79,16 +79,14 @@ class SceneAreaTest(SimpleTestCase):
             placement=SimpleNamespace(pk=5),
             location=SimpleNamespace(pk=7, name='TCU1/223 (MDC-TC)'),
             points=[[0, 0], [100, 0], [100, 50], [0, 50]],
-            value=value,
             url='/plugins/spatial-lens/floors/9/',
-            area_facts=[('Racks', '192')],
+            facts=[('Racks', '192')],
         )
 
     def test_the_outline_and_its_centre_are_in_millimetres(self):
-        from netbox_spatial_lens.colouring import NO_READING
         from netbox_spatial_lens.floor_scene import SceneArea
 
-        entry = SceneArea(self.area(NO_READING)).as_json()
+        entry = SceneArea(self.area()).as_json()
         self.assertEqual(entry['points'], [[0.0, 0.0], [1000.0, 0.0], [1000.0, 500.0], [0.0, 500.0]])
         self.assertEqual(entry['centre'], [500.0, 250.0])
         self.assertEqual(entry['url'], '/plugins/spatial-lens/floors/9/')

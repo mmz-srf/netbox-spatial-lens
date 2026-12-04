@@ -10,7 +10,6 @@ from collections.abc import Iterable, Sequence
 from dcim.models import Location, Rack
 from django.urls import reverse
 
-from netbox_spatial_lens.colouring import NO_READING
 from netbox_spatial_lens.geometry import MAX_OUTLINE_CORNERS, PlacedArea
 from netbox_spatial_lens.models import Floor, LocationPlacement
 
@@ -90,9 +89,8 @@ def build_areas(floors: Sequence, racks=None, locations=None, user=None) -> dict
                 placement=placement,
                 location=location,
                 points=placement.points,
-                value=NO_READING,
                 url=url,
-                area_facts=_area_facts(location, contents[location.pk], len(opens)),
+                facts=_area_facts(location, contents[location.pk], len(opens)),
             )
         )
 
