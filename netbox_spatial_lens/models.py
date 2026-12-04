@@ -24,6 +24,7 @@ __all__ = (
     'Floor',
     'FloorLayer',
     'RackPlacement',
+    'StoreyLevel',
 )
 
 # Centimetres per unit, for the two units a floor can be quoted in.
@@ -411,3 +412,130 @@ class FloorLayer(NetBoxModel):
     @property
     def centre_y(self) -> float:
         return float(self.y) + float(self.height) / 2
+
+
+# A hundred storeys down and a hundred up hold any estate this is drawn for, and keep a slip such
+# as 1000 for 10 out.
+LOWEST_STOREY = -100
+HIGHEST_STOREY = 100
+
+
+class StoreyLevel(NetBoxModel):
+    """
+    Where one storey stands in its building: 0 for the ground floor, 1 for the storey above it,
+    -1 for the first basement, 0.5 for a storey between the ground floor and the first.
+
+    NetBox files a storey as a location under its building and knows no order among them, so the
+    site page could list a building's storeys only by name, and no two estates name them alike.
+    This holds the one number that orders them, and nothing else.
+
+    A storey is a location directly under a top-level location, its building, or a top-level
+    location itself on a site that files its storeys with no building above them. `building` and
+    `site` are read from the location whenever the level is checked or saved, so the database
+    keeps each level once in a building, and once among the storeys at the top of a site.
+    """
+
+    location = models.OneToOneField(
+        to='dcim.Location',
+        on_delete=models.CASCADE,
+        related_name='lens_storey_level',
+    )
+    level = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=(MinValueValidator(LOWEST_STOREY), MaxValueValidator(HIGHEST_STOREY)),
+        help_text='0 for the ground floor, 1 for the storey above it, -1 for the first basement.',
+    )
+    building = models.ForeignKey(
+        to='dcim.Location',
+        on_delete=models.CASCADE,
+        related_name='lens_storey_levels',
+        null=True,
+        blank=True,
+        editable=False,
+    )
+    site = models.ForeignKey(
+        to='dcim.Site',
+        on_delete=models.CASCADE,
+        related_name='lens_storey_levels',
+        editable=False,
+    )
+
+    class Meta:
+        ordering = ('site', 'building', '-level')
+        constraints = (
+            models.UniqueConstraint(
+                fields=('building', 'level'),
+                condition=models.Q(building__isnull=False),
+                name='%(app_label)s_%(class)s_unique_building_level',
+                violation_error_message='This building has a storey at this level already.',
+            ),
+            models.UniqueConstraint(
+                fields=('site', 'level'),
+                condition=models.Q(building__isnull=True),
+                name='%(app_label)s_%(class)s_unique_site_level',
+                violation_error_message='This site has a storey at this level already.',
+            ),
+        )
+        verbose_name = 'storey level'
+
+    def __str__(self) -> str:
+        return f'{self.location} at level {_level_text(self.level)}'
+
+    def get_absolute_url(self) -> str:
+        # Where the level shows: the storeys of its building, from the top down.
+        if self.building_id:
+            return reverse('dcim:location_lens', args=[self.building_id])
+        return reverse('dcim:site_lens', args=[self.site_id])
+
+    def _read_place(self) -> None:
+        """Take the building and the site from the location, the two the uniqueness is kept over."""
+        if self.location_id is None:
+            return
+        self.site_id = self.location.site_id
+        self.building_id = self.location.parent_id
+
+    def full_clean(self, *args, **kwargs) -> None:
+        # Read first: the field checks would otherwise find no site, and the constraints no building.
+        self._read_place()
+        super().full_clean(*args, **kwargs)
+
+    def save(self, *args, **kwargs) -> None:
+        self._read_place()
+        super().save(*args, **kwargs)
+
+    def clean(self) -> None:
+        super().clean()
+        if self.location_id is None:
+            return
+        location = self.location
+        levels = StoreyLevel.objects.exclude(pk=self.pk)
+
+        if location.parent_id is not None:
+            parent = location.parent
+            if parent.parent_id is not None:
+                raise ValidationError(
+                    {'location': f'{location} is a room of {parent}: a storey stands directly under its building.'}
+                )
+            if levels.filter(location=parent).exists():
+                raise ValidationError(
+                    {'location': f'{location} is a room of {parent}, a storey with a level of its own.'}
+                )
+        elif levels.filter(building=location).exists():
+            raise ValidationError({'location': f'{location} is a building whose storeys have levels.'})
+
+        if self.level is None:
+            return
+        same = levels.filter(building_id=self.building_id, level=self.level)
+        if self.building_id is None:
+            same = same.filter(site_id=self.site_id)
+        if other := same.select_related('location').first():
+            where = location.parent if self.building_id else location.site
+            raise ValidationError(
+                {'level': f'{other.location} is at level {_level_text(self.level)} in {where} already.'}
+            )
+
+
+def _level_text(level) -> str:
+    """A level as a reader writes it: 1, -1, 0.5, never 1.00."""
+    return f'{float(level):g}' if level is not None else '?'

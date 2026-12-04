@@ -18,7 +18,7 @@ from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import BulkEditNullBooleanSelect
 
 from netbox_spatial_lens.choices import MeasurementUnitChoices
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement, StoreyLevel
 
 __all__ = (
     'FloorBulkEditForm',
@@ -32,6 +32,10 @@ __all__ = (
     'RackPlacementFilterForm',
     'RackPlacementForm',
     'RackPlacementImportForm',
+    'StoreyLevelBulkEditForm',
+    'StoreyLevelFilterForm',
+    'StoreyLevelForm',
+    'StoreyLevelImportForm',
 )
 
 
@@ -284,3 +288,42 @@ class FloorLayerBulkEditForm(NetBoxModelBulkEditForm):
     opacity = forms.DecimalField(max_digits=3, decimal_places=2, required=False)
     weight = forms.IntegerField(required=False)
     enabled = forms.NullBooleanField(required=False, widget=BulkEditNullBooleanSelect())
+
+
+class StoreyLevelForm(NetBoxModelForm):
+    location = DynamicModelChoiceField(
+        queryset=Location.objects.all(),
+        selector=True,
+        help_text='The storey: a location directly under its building.',
+    )
+
+    class Meta:
+        model = StoreyLevel
+        fields = ('location', 'level', 'tags')
+
+
+class StoreyLevelImportForm(NetBoxModelImportForm):
+    # By id: a storey is named "EG" in every building of a site, so a name does not say which.
+    location = CSVModelChoiceField(queryset=Location.objects.all(), to_field_name='pk', help_text='ID of the storey')
+
+    class Meta:
+        model = StoreyLevel
+        fields = ('location', 'level', 'tags')
+
+
+class StoreyLevelFilterForm(NetBoxModelFilterSetForm):
+    model = StoreyLevel
+    site_id = DynamicModelChoiceField(queryset=Site.objects.all(), required=False, label='Site')
+    building_id = DynamicModelChoiceField(
+        queryset=Location.objects.all(),
+        required=False,
+        label='Building',
+        query_params={'site_id': '$site_id'},
+    )
+    tag = TagFilterField(model)
+
+
+class StoreyLevelBulkEditForm(NetBoxModelBulkEditForm):
+    """Only the tags: a level is kept once in a building, so none is worth setting across several."""
+
+    model = StoreyLevel

@@ -7,20 +7,18 @@ is a building, the level under it a storey, and anything deeper a room on that s
 filed where it is bound: to the site, as a plan of the whole site; to a building, as a plan of
 the building, such as its section; and to a storey or a room, under that storey.
 
-Where a storey stands in its building comes from a number custom field on the location, which
-the `storey_custom_field` setting names: 0 for the ground floor, -1 for the first basement.
-Storeys are named differently on every estate, so no name is read as a level. A storey with no
-level is listed after the storeys that have one, by name, and a root location with a level is a
-storey of a site that has no building above its storeys.
+Where a storey stands in its building comes from its `StoreyLevel`: 0 for the ground floor, -1
+for the first basement. Storeys are named differently on every estate, so no name is read as a
+level. A storey with no level is listed after the storeys that have one, by name, and a root
+location with a level is a storey of a site that has no building above its storeys.
 
-Nothing here touches the database: it is handed the floors and the locations the reader may see,
-so the rules test without one.
+Nothing here touches the database: it is handed the floors, the locations and the levels the
+reader may see, so the rules test without one.
 """
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-
-from netbox.plugins import get_plugin_config
+from decimal import Decimal
 
 from netbox_spatial_lens.geometry import natural_key
 
@@ -29,21 +27,7 @@ __all__ = (
     'SiteIndex',
     'Storey',
     'group_floors',
-    'storey_level',
 )
-
-
-def storey_level(location) -> float | None:
-    """
-    The level the custom field named by `storey_custom_field` gives a location, or None.
-    """
-    field_name = get_plugin_config('netbox_spatial_lens', 'storey_custom_field')
-    if not field_name:
-        return None
-    value = (getattr(location, 'custom_field_data', None) or {}).get(field_name)
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
-    return None
 
 
 @dataclass
@@ -51,7 +35,7 @@ class Storey:
     """One storey of a building, and the floors filed under it: its own plan and its rooms'."""
 
     location: object
-    level: float | None
+    level: Decimal | None
     floors: list = field(default_factory=list)
 
 
@@ -97,12 +81,13 @@ def _chain(location, locations: Mapping[int, object]) -> list | None:
     return chain
 
 
-def group_floors(floors: Iterable, locations: Mapping[int, object]) -> SiteIndex:
+def group_floors(floors: Iterable, locations: Mapping[int, object], levels: Mapping[int, Decimal]) -> SiteIndex:
     """
     File each floor under the site, a building or a storey.
 
     `locations` is every location of the site the reader may see, by id, each with its
-    `parent_id`. A floor's location must be among them for it to be filed.
+    `parent_id`. A floor's location must be among them for it to be filed. `levels` is the level
+    of each storey the reader may see, by the id of its location.
     """
     index = SiteIndex()
     buildings: dict[int | None, Building] = {}
@@ -116,7 +101,7 @@ def group_floors(floors: Iterable, locations: Mapping[int, object]) -> SiteIndex
 
     def storey_of(building: Building, location) -> Storey:
         if location.pk not in storeys:
-            storeys[location.pk] = Storey(location=location, level=storey_level(location))
+            storeys[location.pk] = Storey(location=location, level=levels.get(location.pk))
             building.storeys.append(storeys[location.pk])
         return storeys[location.pk]
 
@@ -131,7 +116,7 @@ def group_floors(floors: Iterable, locations: Mapping[int, object]) -> SiteIndex
             continue
         root = chain[0]
         # A site that files its storeys at the top, with no building above them.
-        if storey_level(root) is not None:
+        if root.pk in levels:
             storey_of(building_of(None), root).floors.append(floor)
         elif len(chain) == 1:
             building_of(root).plans.append(floor)
@@ -151,4 +136,4 @@ def group_floors(floors: Iterable, locations: Mapping[int, object]) -> SiteIndex
 def _storey_order(storey: Storey) -> tuple:
     """The top storey first, then the storeys with no level; a tie by name."""
     unknown = storey.level is None
-    return (unknown, 0.0 if unknown else -storey.level, natural_key(storey.location.name))
+    return (unknown, 0 if unknown else -storey.level, natural_key(storey.location.name))

@@ -37,7 +37,7 @@ from netbox_spatial_lens.layout import (
     rack_rows,
     unplaced_racks,
 )
-from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, RackPlacement, StoreyLevel
 from netbox_spatial_lens.palette import (
     HIGHLIGHT,
     HIGHLIGHT_DARK,
@@ -76,6 +76,12 @@ __all__ = (
     'RackPlacementDeleteView',
     'RackPlacementEditView',
     'RackPlacementListView',
+    'StoreyLevelBulkDeleteView',
+    'StoreyLevelBulkEditView',
+    'StoreyLevelBulkImportView',
+    'StoreyLevelDeleteView',
+    'StoreyLevelEditView',
+    'StoreyLevelListView',
     'TraceView',
     'WorldView',
 )
@@ -330,8 +336,8 @@ def lens_index(request, site, within=None) -> dict:
     The floors of a site, or of one location in it, filed by building and storey, as cards.
 
     Read for every floor at once: the placements, the device counts, space and power are one
-    walk each over all of them, and the locations of the site one query, so a site of many
-    buildings costs what a site of one does.
+    walk each over all of them, and the locations and the storey levels of the site one query
+    each, so a site of many buildings costs what a site of one does.
 
     `within` is a location: only its floors and those of the locations under it, and only its
     racks on no floor.
@@ -353,8 +359,11 @@ def lens_index(request, site, within=None) -> dict:
         location.pk: location
         for location in Location.objects.restrict(request.user, 'view')
         .filter(site=site)
-        .only('pk', 'name', 'parent_id', 'site_id', 'custom_field_data')
+        .only('pk', 'name', 'parent_id', 'site_id')
     }
+    levels = dict(
+        StoreyLevel.objects.restrict(request.user, 'view').filter(site=site).values_list('location_id', 'level')
+    )
     colouring = registry.resolve(Level.RACKS, request.GET.get('colour'))
     layouts = build_layouts(
         floors,
@@ -365,7 +374,7 @@ def lens_index(request, site, within=None) -> dict:
         user=request.user,
     )
     rooms = {floor.pk: _room(floor, layouts[floor.pk], locations.get(floor.location_id)) for floor in floors}
-    index = group_floors(floors, locations)
+    index = group_floors(floors, locations, levels)
     # The cards, in the order the index filed the floors.
     index.plans = [rooms[floor.pk] for floor in index.plans]
     index.loose = [rooms[floor.pk] for floor in index.loose]
@@ -749,3 +758,39 @@ class FloorLayerBulkDeleteView(generic.BulkDeleteView):
     queryset = FloorLayer.objects.select_related('floor')
     filterset = filtersets.FloorLayerFilterSet
     table = tables.FloorLayerTable
+
+
+class StoreyLevelListView(generic.ObjectListView):
+    queryset = StoreyLevel.objects.select_related('location', 'building', 'site')
+    table = tables.StoreyLevelTable
+    filterset = filtersets.StoreyLevelFilterSet
+    filterset_form = forms.StoreyLevelFilterForm
+
+
+@register_model_view(StoreyLevel, 'edit')
+class StoreyLevelEditView(generic.ObjectEditView):
+    queryset = StoreyLevel.objects.all()
+    form = forms.StoreyLevelForm
+
+
+@register_model_view(StoreyLevel, 'delete')
+class StoreyLevelDeleteView(generic.ObjectDeleteView):
+    queryset = StoreyLevel.objects.all()
+
+
+class StoreyLevelBulkImportView(generic.BulkImportView):
+    queryset = StoreyLevel.objects.all()
+    model_form = forms.StoreyLevelImportForm
+
+
+class StoreyLevelBulkEditView(generic.BulkEditView):
+    queryset = StoreyLevel.objects.select_related('location', 'building', 'site')
+    filterset = filtersets.StoreyLevelFilterSet
+    table = tables.StoreyLevelTable
+    form = forms.StoreyLevelBulkEditForm
+
+
+class StoreyLevelBulkDeleteView(generic.BulkDeleteView):
+    queryset = StoreyLevel.objects.select_related('location', 'building', 'site')
+    filterset = filtersets.StoreyLevelFilterSet
+    table = tables.StoreyLevelTable

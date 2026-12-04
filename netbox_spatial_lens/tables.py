@@ -1,12 +1,13 @@
 import django_tables2 as tables
 from netbox.tables import NetBoxTable, columns
 
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement, StoreyLevel
 
 __all__ = (
     'FloorLayerTable',
     'FloorTable',
     'RackPlacementTable',
+    'StoreyLevelTable',
 )
 
 
@@ -84,3 +85,19 @@ class FloorLayerTable(NetBoxTable):
         model = FloorLayer
         fields = ('pk', 'id', 'name', 'floor', 'width', 'height', 'opacity', 'weight', 'enabled', 'tags')
         default_columns = ('name', 'floor', 'width', 'height', 'opacity', 'weight', 'enabled')
+
+
+class StoreyLevelTable(NetBoxTable):
+    location = tables.Column(linkify=True, verbose_name='Storey')
+    building = tables.Column(linkify=True)
+    site = tables.Column(linkify=True)
+    level = tables.Column()
+    tags = columns.TagColumn(url_name='plugins:netbox_spatial_lens:storeylevel_list')
+
+    class Meta(NetBoxTable.Meta):
+        model = StoreyLevel
+        fields = ('pk', 'id', 'site', 'building', 'location', 'level', 'tags', 'created', 'last_updated')
+        default_columns = ('site', 'building', 'location', 'level')
+
+    def render_level(self, value) -> str:
+        return f'{float(value):g}'

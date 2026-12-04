@@ -2,12 +2,13 @@ from dcim.api.serializers import LocationSerializer, RackSerializer, SiteSeriali
 from netbox.api.serializers import NetBoxModelSerializer
 from rest_framework import serializers
 
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement, StoreyLevel
 
 __all__ = (
     'FloorLayerSerializer',
     'FloorSerializer',
     'RackPlacementSerializer',
+    'StoreyLevelSerializer',
 )
 
 
@@ -96,3 +97,28 @@ class FloorLayerSerializer(NetBoxModelSerializer):
             'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'source')
+
+
+class StoreyLevelSerializer(NetBoxModelSerializer):
+    url = serializers.HyperlinkedIdentityField(view_name='plugins-api:netbox_spatial_lens-api:storeylevel-detail')
+    location = LocationSerializer(nested=True)
+    # Read from the location, so a client names the storey and nothing else.
+    building = LocationSerializer(nested=True, read_only=True)
+    site = SiteSerializer(nested=True, read_only=True)
+
+    class Meta:
+        model = StoreyLevel
+        fields = (
+            'id',
+            'url',
+            'display',
+            'location',
+            'level',
+            'building',
+            'site',
+            'tags',
+            'custom_fields',
+            'created',
+            'last_updated',
+        )
+        brief_fields = ('id', 'url', 'display', 'location', 'level')

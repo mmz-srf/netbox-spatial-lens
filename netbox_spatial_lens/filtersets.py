@@ -3,12 +3,13 @@ from dcim.models import Location, Rack, Site
 from django.db.models import Q
 from netbox.filtersets import NetBoxModelFilterSet
 
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement, StoreyLevel
 
 __all__ = (
     'FloorFilterSet',
     'FloorLayerFilterSet',
     'RackPlacementFilterSet',
+    'StoreyLevelFilterSet',
 )
 
 
@@ -90,3 +91,27 @@ class FloorLayerFilterSet(NetBoxModelFilterSet):
         if not value.strip():
             return queryset
         return queryset.filter(name__icontains=value)
+
+
+class StoreyLevelFilterSet(NetBoxModelFilterSet):
+    location_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Location.objects.all(),
+        label='Storey (ID)',
+    )
+    building_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Location.objects.all(),
+        label='Building (ID)',
+    )
+    site_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Site.objects.all(),
+        label='Site (ID)',
+    )
+
+    class Meta:
+        model = StoreyLevel
+        fields = ('id', 'level')
+
+    def search(self, queryset, name: str, value: str):
+        if not value.strip():
+            return queryset
+        return queryset.filter(Q(location__name__icontains=value) | Q(building__name__icontains=value))

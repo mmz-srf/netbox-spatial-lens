@@ -300,4 +300,4 @@ Positions and sizes are in centimetres from the room's top-left corner. A rack's
 | `cabinet` | The cabinet in millimetres, centred on its footprint with its front towards +z: `width`, `depth`, `height`, `plinth`, `interior`, `faceplate`, `frontRailZ`, `rearRailZ` |
 | `devices` | For each mounted device: `id`, `label`, `url`, `assetTag`, `box` (centre x, y, z and width, height, depth, in the cabinet's millimetres), `facing` (`front` or `rear`), `images` (`front` and `rear` URLs, empty when the device type has none), `colour` and `facts` |
 
-The three models also have the usual NetBox endpoints: `floors`, `rack-placements` and `floor-layers` under `/api/plugins/spatial-lens/`.
+The four models also have the usual NetBox endpoints: `floors`, `rack-placements`, `floor-layers` and `storey-levels` under `/api/plugins/spatial-lens/`. A storey level is written with the storey alone, `{"location": <id>, "level": 1}`: its building and site are read from the location, and a second storey at the same level in one building is refused with a 400.

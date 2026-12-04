@@ -11,13 +11,19 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from netbox_spatial_lens import filtersets
-from netbox_spatial_lens.api.serializers import FloorLayerSerializer, FloorSerializer, RackPlacementSerializer
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.api.serializers import (
+    FloorLayerSerializer,
+    FloorSerializer,
+    RackPlacementSerializer,
+    StoreyLevelSerializer,
+)
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement, StoreyLevel
 
 __all__ = (
     'FloorLayerViewSet',
     'FloorViewSet',
     'RackPlacementViewSet',
+    'StoreyLevelViewSet',
 )
 
 
@@ -166,3 +172,9 @@ class FloorLayerViewSet(NetBoxModelViewSet):
     queryset = FloorLayer.objects.prefetch_related('tags').select_related('floor')
     serializer_class = FloorLayerSerializer
     filterset_class = filtersets.FloorLayerFilterSet
+
+
+class StoreyLevelViewSet(NetBoxModelViewSet):
+    queryset = StoreyLevel.objects.prefetch_related('tags').select_related('location', 'building', 'site')
+    serializer_class = StoreyLevelSerializer
+    filterset_class = filtersets.StoreyLevelFilterSet

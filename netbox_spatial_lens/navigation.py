@@ -26,6 +26,20 @@ world_item = PluginMenuItem(
     permissions=['dcim.view_site'],
 )
 
+storey_level_item = PluginMenuItem(
+    link='plugins:netbox_spatial_lens:storeylevel_list',
+    link_text='Storey levels',
+    permissions=['netbox_spatial_lens.view_storeylevel'],
+    buttons=(
+        PluginMenuButton(
+            link='plugins:netbox_spatial_lens:storeylevel_add',
+            title='Add',
+            icon_class='mdi mdi-plus-thick',
+            permissions=['netbox_spatial_lens.add_storeylevel'],
+        ),
+    ),
+)
+
 layer_item = PluginMenuItem(
     link='plugins:netbox_spatial_lens:floorlayer_list',
     link_text='Background layers',
@@ -43,7 +57,7 @@ layer_item = PluginMenuItem(
 menu = PluginMenu(
     label='Spatial Lens',
     groups=(
-        ('Estate', (world_item,)),
+        ('Estate', (world_item, storey_level_item)),
         ('Floor plans', (floor_item, placement_item, layer_item)),
     ),
     icon_class='mdi mdi-layers-search',

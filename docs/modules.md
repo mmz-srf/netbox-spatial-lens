@@ -4,10 +4,10 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 
 | Module | Holds |
 |---|---|
-| `models` | `Floor`, `RackPlacement` and `FloorLayer`, geometry only |
-| `signals` | Removing a background image from storage when no layer uses it any more |
+| `models` | `Floor`, `RackPlacement` and `FloorLayer`, geometry only, and `StoreyLevel`, where a storey stands in its building |
+| `signals` | Removing a background image from storage when no layer uses it any more, and refusing to move a location out of the building its storey levels were given in |
 | `layout` / `world` | Turning those into a drawing |
-| `buildings` | A site as buildings and storeys, read from its location tree, and where a storey stands from its custom field |
+| `buildings` | A site as buildings and storeys, read from its location tree, and the storeys of a building ordered by their levels |
 | `elevation` / `scene` | A rack in rack units, then the same rack in millimetres for the 3D drawing, with every cable routed through the cable managers |
 | `floor_scene` | A floor in millimetres for the 3D drawing: cabinets, the background layers, the arcs between racks and the cabling to the walls, and each rack's devices for the Devices view |
 | `cabling` / `ports` / `power` / `floor_cabling` | Resolved in bulk, never per object |

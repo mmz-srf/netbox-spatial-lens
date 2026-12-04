@@ -362,29 +362,36 @@ class BuildingIndexTest(ViewTestCase):
     def _location_url(self, location):
         return reverse('dcim:location_lens', args=[location.pk])
 
-    def test_the_site_plans_come_first_and_the_storeys_from_the_top_down(self):
-        from core.models import ObjectType
+    def _level_the_storeys(self):
         from dcim.models import Location
-        from extras.models import CustomField
 
-        storey = CustomField.objects.create(name='storey', type='decimal')
-        storey.object_types.set([ObjectType.objects.get_for_model(Location)])
+        from netbox_spatial_lens.models import StoreyLevel
+
         # A mezzanine whose name sorts last, so only its level can put it between the two.
-        mezzanine = Location.objects.create(
-            site=self.site, name='ZW', slug='zw', parent=self.building, custom_field_data={'storey': 0.5}
-        )
+        mezzanine = Location.objects.create(site=self.site, name='ZW', slug='zw', parent=self.building)
         bind(make_floor(self.site, name='Mezzanine hall'), mezzanine)
-        for location, level in ((self.ground, 0), (self.upper, 1)):
-            location.custom_field_data['storey'] = level
-            location.save()
-        config = copy.deepcopy(settings.PLUGINS_CONFIG)
-        config['netbox_spatial_lens']['storey_custom_field'] = 'storey'
-        with override_settings(PLUGINS_CONFIG=config):
-            content = self.client.get(reverse('dcim:site_lens', args=[self.site.pk])).content.decode()
+        for location, level in ((self.ground, 0), (mezzanine, '0.5'), (self.upper, 1)):
+            StoreyLevel.objects.create(location=location, level=level)
+
+    def test_the_site_plans_come_first_and_the_storeys_from_the_top_down(self):
+        self._level_the_storeys()
+        content = self.client.get(reverse('dcim:site_lens', args=[self.site.pk])).content.decode()
         self.assertLess(content.index('Areal plan'), content.index('Technik Center'))
         self.assertLess(content.index('Technik Center'), content.index('Upper hall'))
         self.assertLess(content.index('Upper hall'), content.index('Mezzanine hall'))
         self.assertLess(content.index('Mezzanine hall'), content.index('Ground hall'))
+
+    def test_levels_the_reader_may_not_view_leave_the_storeys_in_name_order(self):
+        self._level_the_storeys()
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor')
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'dcim.location')
+        content = self.client.get(reverse('dcim:site_lens', args=[self.site.pk])).content.decode()
+        # 1.OG, EG, ZW: by name, as if no storey had a level.
+        self.assertLess(content.index('Upper hall'), content.index('Ground hall'))
+        self.assertLess(content.index('Ground hall'), content.index('Mezzanine hall'))
 
     def test_a_building_has_a_tab_with_its_own_floors(self):
         response = self.client.get(self._location_url(self.building))
@@ -649,12 +656,13 @@ class BulkActionTest(ViewTestCase):
         for url in (
             reverse('plugins:netbox_spatial_lens:floor_list'),
             reverse('plugins:netbox_spatial_lens:rackplacement_list'),
+            reverse('plugins:netbox_spatial_lens:storeylevel_list'),
         ):
             with self.subTest(url=url):
                 self.assertNotContains(self.client.get(url), 'formaction="None"')
 
     def test_no_list_offers_an_unrouted_button(self):
-        for name in ('floor_list', 'rackplacement_list', 'floorlayer_list'):
+        for name in ('floor_list', 'rackplacement_list', 'floorlayer_list', 'storeylevel_list'):
             with self.subTest(name=name):
                 self.assertNotContains(self.client.get(reverse(f'plugins:netbox_spatial_lens:{name}')), 'href="None"')
 

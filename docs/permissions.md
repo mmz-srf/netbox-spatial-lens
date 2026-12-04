@@ -2,22 +2,23 @@
 
 Two questions, and the plugin answers them separately.
 
-1. **May this person use the plugin at all?** That is a permission on the plugin's own three models.
+1. **May this person use the plugin at all?** That is a permission on the plugin's own four models.
 2. **What may they see through it?** That is NetBox's permissions on the inventory, and the plugin does not widen them.
 
 The second one is the point. A drawing is a query result with a picture around it, so a floor plan that ignored NetBox's object permissions would be a way to read cabinets the rest of NetBox refuses to show. Every page here restricts what it draws to the reader's own view of the inventory.
 
 ## What to grant
 
-The plugin adds three models. Everything else it draws belongs to NetBox.
+The plugin adds four models. Everything else it draws belongs to NetBox.
 
 | Model | What it is | Grant it to |
 |---|---|---|
 | `netbox_spatial_lens.floor` | A room: a width, a depth, a site or a location | anyone who opens a floor plan |
 | `netbox_spatial_lens.rackplacement` | A rack, an x, a y and a rotation | `view` to read a plan; `add`, `change` and `delete` to use the editor |
 | `netbox_spatial_lens.floorlayer` | A scanned plan or photograph under the racks | anyone who should see or manage backgrounds |
+| `netbox_spatial_lens.storeylevel` | Where a storey stands in its building: 0, 1, -1 | `view` to see the storeys of a building in order; `add`, `change` and `delete` to set them |
 
-A reader needs `view` on all three. Someone laying racks out needs `change` on `netbox_spatial_lens.rackplacement`, which is what the **Edit layout** tab checks before it appears. Putting a rack down from the unplaced panel also needs `add`, and taking a saved rack off the floor needs `delete`; the editor does not offer either action to a user who lacks it. The **Background layers** panel of the editor, where a layer is shown, ordered and calibrated, needs `change` on `netbox_spatial_lens.floorlayer`, and its **Add a layer** button needs `add`.
+A reader needs `view` on all four; without it on `netbox_spatial_lens.storeylevel`, the storeys of a building are listed by name. Someone laying racks out needs `change` on `netbox_spatial_lens.rackplacement`, which is what the **Edit layout** tab checks before it appears. Putting a rack down from the unplaced panel also needs `add`, and taking a saved rack off the floor needs `delete`; the editor does not offer either action to a user who lacks it. The **Background layers** panel of the editor, where a layer is shown, ordered and calibrated, needs `change` on `netbox_spatial_lens.floorlayer`, and its **Add a layer** button needs `add`.
 
 Grant them as you grant any NetBox permission: **Admin → Permissions → Add**, pick the object types, tick the actions, and assign to users or groups. Object-level constraints work the same way, so a permission on `netbox_spatial_lens.floor` constrained to `{"site__group__name": "Branch Offices"}` gives that group's rooms and no others.
 
@@ -28,8 +29,8 @@ None of these are the plugin's own objects, and every one of them is read throug
 | Page | Reads | Restricted on |
 |---|---|---|
 | World map | Sites, circuits, provider networks, floors, the rack and device counts of each site | `dcim.site`, `circuits.circuit`, `circuits.providernetwork`, `netbox_spatial_lens.floor`, `dcim.rack`, `dcim.device` |
-| Site | Floors, rack placements, racks, and the locations that name the buildings and storeys | `netbox_spatial_lens.floor`, `dcim.rack`, `dcim.location` |
-| Location | The same, for the floors and racks in the location and the locations under it | `dcim.location`, `netbox_spatial_lens.floor`, `dcim.rack` |
+| Site | Floors, rack placements, racks, the locations that name the buildings and storeys, and the levels that order the storeys | `netbox_spatial_lens.floor`, `dcim.rack`, `dcim.location`, `netbox_spatial_lens.storeylevel` |
+| Location | The same, for the floors and racks in the location and the locations under it | `dcim.location`, `netbox_spatial_lens.floor`, `dcim.rack`, `netbox_spatial_lens.storeylevel` |
 | Floor, in 3D and in 2D | Rack placements, racks, the device count on each rack | `netbox_spatial_lens.rackplacement`, `dcim.rack`, `dcim.device` |
 | Floor, cable runs | What a cable leaving the room reaches | `circuits.circuit`, `dcim.rack`, `dcim.site` |
 | Floor, Devices view | The devices in each placed rack, with their device type images | `dcim.rack`, `dcim.device` |

@@ -41,4 +41,10 @@ urlpatterns = (
         name='rackplacement_bulk_delete',
     ),
     path('rack-placements/<int:pk>/', include(get_model_urls('netbox_spatial_lens', 'rackplacement'))),
+    path('storey-levels/', views.StoreyLevelListView.as_view(), name='storeylevel_list'),
+    path('storey-levels/add/', views.StoreyLevelEditView.as_view(), name='storeylevel_add'),
+    path('storey-levels/import/', views.StoreyLevelBulkImportView.as_view(), name='storeylevel_bulk_import'),
+    path('storey-levels/edit/', views.StoreyLevelBulkEditView.as_view(), name='storeylevel_bulk_edit'),
+    path('storey-levels/delete/', views.StoreyLevelBulkDeleteView.as_view(), name='storeylevel_bulk_delete'),
+    path('storey-levels/<int:pk>/', include(get_model_urls('netbox_spatial_lens', 'storeylevel'))),
 )
