@@ -1,11 +1,8 @@
 """
-Turning the locations drawn on floors into areas to draw.
+The locations drawn on floors, as areas to draw.
 
-An area is a location: a building on a site plan, a storey on a building's section, a room on a
-storey's plan. What it holds is everything in it and in the locations under it, so the racks of
-a building are those of its storeys and their rooms. That is read here for every area of every
-floor at once: the location tree in one query, the racks in one, and the floors a click may open
-in one, so a site plan with nine buildings costs what one with a single building does.
+An area holds everything in its location and under it, so a building's racks are those of its
+storeys and rooms. All areas of all floors are read at once, one query per kind of object.
 """
 
 from collections.abc import Iterable, Sequence
@@ -26,9 +23,7 @@ __all__ = (
 
 
 def _descendants(locations: Iterable) -> dict[int, set[int]]:
-    """
-    Each location's id and the ids of every location under it, from one read of the tree.
-    """
+    """Each location's id and the ids of every location under it, from one read of the tree."""
     locations = list(locations)
     parents = dict(
         Location.objects.filter(site__in={location.site_id for location in locations})
@@ -47,12 +42,7 @@ def _descendants(locations: Iterable) -> dict[int, set[int]]:
 
 
 def racks_under(locations: Iterable, racks=None) -> dict[int, list]:
-    """
-    The racks in each location and in every location under it, by location id.
-
-    `racks` is the set the reader may see; every rack when None, as from a shell. The racks are
-    read once for all the locations, with what the colourings of a rack read loaded.
-    """
+    """The racks in each location and every location under it, by location id; `racks` is what the reader may see."""
     under = _descendants(locations)
     every = set().union(*under.values()) if under else set()
     base = Rack.objects.all() if racks is None else racks
@@ -65,13 +55,9 @@ def racks_under(locations: Iterable, racks=None) -> dict[int, list]:
 
 def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=None) -> dict[int, list[PlacedArea]]:
     """
-    The areas of several floors, keyed by floor id, coloured by `colouring`.
+    The areas of several floors, by floor id, coloured by `colouring` of the locations level, or by none.
 
-    `racks` and `locations` are what the reader may see, and `user` the reader: a placement or a
-    location they may not view is not drawn, and the racks counted in an area are only those they
-    may open. `colouring` is of the
-    locations level, or None for areas drawn without one, as in the editor; it is handed the
-    areas of one floor at a time, with the racks under each.
+    `racks`, `locations` and `user` are what the reader may see, and nothing else is drawn or counted.
     """
     floors = list(floors)
     placements = LocationPlacement.objects.filter(floor__in=floors).select_related('location', 'location__tenant')
@@ -118,11 +104,7 @@ def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=No
 
 
 def colour_areas(areas: Sequence[PlacedArea], colouring, contents, scope=None, user=None) -> None:
-    """
-    Colour the areas of one floor, `scope`, by `colouring`, in place.
-
-    `contents` is the racks under each location, by location id, from `racks_under`.
-    """
+    """Colour the areas of one floor, `scope`, in place; `contents` is from `racks_under`."""
     if not areas:
         return
     readings = colouring.evaluate(
@@ -150,11 +132,9 @@ def _area_facts(location, racks: list, floor_count: int) -> list[tuple[str, str]
 
 def placeable_locations(floor, locations=None):
     """
-    The locations the editor offers to put on a floor: the next level down, not yet on it.
+    The next level down not on the floor yet: a site's buildings, a building's storeys, a storey's rooms.
 
-    The buildings of a site for a plan of the site, the storeys of a building for its section, the
-    rooms of a storey for its plan. A location further down may still be placed through the API or
-    the form; the editor offers one level so the list stays short on a site of a thousand rooms.
+    One level, so the list stays short on a site of a thousand rooms; the API places any location.
     """
     base = Location.objects.all() if locations is None else locations
     if floor.location_id:

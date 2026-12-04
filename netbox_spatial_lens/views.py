@@ -572,9 +572,7 @@ class WorldView(generic.ObjectListView):
         # location was not in it at all. A site's other rooms were then reachable only from the
         # Floors list.
         rooms = {}
-        # A plan of the whole site with its buildings on it is the way into a site of several
-        # buildings, as the one room is for a site of one. Only buildings the reader may view
-        # count: a plan whose every area is hidden from them shows them nothing.
+        # A site plan with buildings the reader may view is the way into a site of several buildings.
         site_plans = {}
         visible_locations = Location.objects.restrict(request.user, 'view')
         visible_areas = LocationPlacement.objects.restrict(request.user, 'view')

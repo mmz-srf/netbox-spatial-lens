@@ -356,11 +356,6 @@ def floor_viewport(floor: 'Floor') -> FloorViewport:
     )
 
 
-# ---- areas ----
-#
-# A location drawn on a floor is an outline: corners in room centimetres, in order. Four for the
-# rectangle the editor puts down, more for a building that is not one.
-
 # Enough for any building outline drawn by hand; a traced survey belongs in the background layer.
 MAX_OUTLINE_CORNERS = 64
 
@@ -370,11 +365,7 @@ def _is_number(value) -> bool:
 
 
 def outline_errors(points, width: float, depth: float) -> list[str]:
-    """
-    What is wrong with an outline on a floor of `width` by `depth` centimetres, or nothing.
-
-    The model, the forms and the API all refuse an outline by this one rule.
-    """
+    """What is wrong with an outline of corners in centimetres on a floor of `width` by `depth`, or nothing."""
     if not isinstance(points, list) or not 3 <= len(points) <= MAX_OUTLINE_CORNERS:
         return [f'An outline is a list of 3 to {MAX_OUTLINE_CORNERS} corners, each [x, y] in centimetres.']
     errors = []
@@ -392,11 +383,7 @@ def rectangle_outline(x: float, y: float, width: float, depth: float) -> list[li
 
 
 def outline_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
-    """
-    Where an outline's name goes: the centre of its area, so an L-shaped building is named in
-    its body rather than at the corner of its bounding box. The middle of its corners when it
-    has no area.
-    """
+    """The centre of an outline's area, so an L-shaped building is named in its body; if flat, of its corners."""
     twice_area = cx = cy = 0.0
     for (x0, y0), (x1, y1) in zip(points, [*points[1:], points[0]], strict=True):
         cross = x0 * y1 - x1 * y0
@@ -412,10 +399,7 @@ def outline_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
 
 @dataclass
 class PlacedArea:
-    """
-    One location drawn on a floor: its outline, where its name goes, what the colouring said
-    about it, and where a click on it leads.
-    """
+    """One location drawn on a floor: its outline, its reading, and where a click on it leads."""
 
     placement: object
     location: object
@@ -451,11 +435,3 @@ class PlacedArea:
     @property
     def centre(self) -> tuple[float, float]:
         return outline_centre(self.points)
-
-    @property
-    def label_x(self) -> float:
-        return self.centre[0]
-
-    @property
-    def label_y(self) -> float:
-        return self.centre[1]

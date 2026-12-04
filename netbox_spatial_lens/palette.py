@@ -154,8 +154,7 @@ LABEL_HALO_DARK = '#111827'
 HIGHLIGHT = '#0d6efd'
 HIGHLIGHT_DARK = '#6ea8fe'
 
-# A location drawn on a floor with no colouring asked of it: the page's accent, as the plan's
-# stylesheet draws it, faint enough that the drawing under it still reads.
+# A location on a floor with no colouring asked of it: the page's accent, as the plan draws it.
 AREA = '#0d6efd'
 
 # Grey, for something the plugin has nothing to say about. Deliberately not green: an empty

@@ -35,8 +35,7 @@
   const EDIT = Object.freeze({ MOVE: 'move', REMOVE: 'remove', PLACE: 'place', SAVED: 'saved' });
   let selected = null;
   // What a press on the plan does: select and drag a rack, put down the rack picked from the
-  // panel, work on the background layer being calibrated, or put down what another part picked,
-  // such as a location.
+  // panel, work on the background layer being calibrated, or let a part such as the areas take it.
   const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating', PART: 'part' });
   let mode = MODE.IDLE;
   let pendingRack = null; // the rack picked from the panel, while placing
@@ -658,8 +657,7 @@
     editable: editable,
     MODE: MODE,
     setMode: setMode,
-    // The one table of what an edit makes of a pending change, for a part that saves objects of
-    // its own the way the racks are saved.
+    // So a part saves its own objects by the same table as the racks.
     INTENT: INTENT,
     EDIT: EDIT,
     nextIntent: nextIntent,

@@ -182,7 +182,6 @@
       `<div class="lens-card__head"><strong>${esc(rack.dataset.name)}</strong></div>` +
       reading +
       (rows ? `<table class="lens-card__facts">${rows}</table>` : '') +
-      // A rack and an area both lead inside: to the rack, or to the floor drawn of the location.
       '<div class="lens-card__action">Click to look inside</div>'
     );
   }
@@ -209,8 +208,7 @@
     hover.style.top = `${top}px`;
   }
 
-  /* Light the cabling of one rack, or of none: its runs to other racks and its exits. An area
-     has no cabling of its own, so hovering one lights none. */
+  /* Light the cabling of one rack, or of none (an area has none): its runs to other racks and its exits. */
   function lightCabling(rack) {
     const id = rack && rack.dataset.rackId ? rack.dataset.rackId : null;
     cabling.forEach(function (line) {
@@ -305,8 +303,7 @@
     },
   };
 
-  // A plan of a site or a building has no racks and so no 3D room: it opens on the plan, and that
-  // is not the reader's choice to keep.
+  // A plan with no racks has no 3D room, so it opens on the plan without keeping that as a choice.
   const has3d = Array.from(views).some((view) => view.dataset.lensFloorPanel === '3d');
   if (!has3d) showView('2d', { keep: false });
   else showView(window.lensState && window.lensState.get('view')[0] === '2d' ? '2d' : '3d');

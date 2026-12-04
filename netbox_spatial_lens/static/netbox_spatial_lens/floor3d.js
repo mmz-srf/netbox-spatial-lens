@@ -32,8 +32,7 @@ const DOOR_OFFSET = 6;
 const CORNER_RADIUS = 120;
 // Cabling is thin at room scale, so it is picked by a tube at least this thick.
 const MIN_PICK_RADIUS = 60;
-// Opacity of a coloured area on the floor: enough to read its colour, not so much that the
-// drawing under it is lost. An area with no colouring rests at a third of it.
+// Opacity of a coloured area, so the drawing under it still reads; an uncoloured one rests at a third.
 const AREA_OPACITY = 0.4;
 
 const VIEWS = {
@@ -96,14 +95,10 @@ function build(stage, config) {
     });
   });
 
-  /* The locations drawn on the floor, such as the rooms of a storey: flat over the background and
-     under the grid, in the colour the plan gives them, with the name over the middle of each. Like
-     a background sheet, an area is drawn pulled towards the camera and leaves no depth behind, so
-     it never hides the grid or a cabinet standing in it. */
+  /* The locations on the floor, flat over the background; drawn without depth, so they never hide a cabinet. */
   const areaColour = new THREE.Color(colours.area);
   const areaViews = areas.map(function (area) {
-    // The shape is drawn in the plane it is then laid down from, where the room's depth runs
-    // the other way.
+    // Drawn upright and laid down, so the room's depth runs the other way.
     const shape = new THREE.Shape(area.points.map(([x, z]) => new THREE.Vector2(x, -z)));
     const colour = area.colour ? new THREE.Color(area.colour) : areaColour.clone();
     const resting = area.colour ? AREA_OPACITY : AREA_OPACITY / 3;
@@ -464,9 +459,7 @@ function build(stage, config) {
       view.name.userData.priority = lit;
     });
 
-    // An area lights up under the pointer, as a rack's outline does, and recedes when the find
-    // box names something else, as it does on the plan. Its name follows the Names switch, as a
-    // rack's does, and stays on show under the pointer.
+    // An area lights up under the pointer and recedes when the find box names something else, as on the plan.
     areaViews.forEach(function (view) {
       const found = !window.lensFloor || window.lensFloor.matchesSearch(view.area.name);
       const lit = found && hovered === view;

@@ -243,16 +243,10 @@ class RackPlacement(NetBoxModel):
 
 class LocationPlacement(NetBoxModel):
     """
-    One location drawn on a floor as an area: a building on the plan of its site, a storey on the
-    section of its building, a room on the plan of its storey.
+    One location drawn on a floor: a building on its site plan, a storey on its section, a room on its storey.
 
-    This is what turns a plan with a drawing on it into a way in. NetBox knows the building and
-    its storeys; it does not know where the building stands on the site plan or which band of the
-    section is which storey. The area holds that and nothing else, so the drawing colours each
-    building by what is in it and a click on it opens its floor.
-
-    `points` is the outline: corners in centimetres from the floor's top-left corner, in order.
-    An outline rather than a position and a size, because a building is seldom a rectangle.
+    `points` is the outline, corners in centimetres from the floor's top-left corner, since a building
+    is seldom a rectangle.
     """
 
     floor = models.ForeignKey(
@@ -298,8 +292,7 @@ class LocationPlacement(NetBoxModel):
                 raise ValidationError(
                     {'location': f'{location} is at {location.site}, but this floor is at {floor_site}.'}
                 )
-            # A plan shows what is inside the place it is a plan of: a building's section shows
-            # its storeys, never the building itself or the one next door.
+            # A building's section shows its storeys, never the building itself or the one next door.
             if floor.location_id and not floor.location.get_descendants().filter(pk=location.pk).exists():
                 raise ValidationError(
                     {'location': f'{location} is not inside {floor.location}, the location of this floor.'}

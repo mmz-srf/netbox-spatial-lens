@@ -205,13 +205,7 @@ class SceneLayer:
 
 @dataclass
 class SceneArea:
-    """
-    A location drawn on the floor, flat under the racks: the same outline, colour and way in as
-    on the plan, so a room in 3D is the room the plan shows.
-
-    `coloured` says whether a colouring was asked of the areas; without one an area wears no
-    colour of its own, as on the plan.
-    """
+    """A location flat on the floor, as on the plan; `coloured` says whether a colouring was asked of it."""
 
     area: object
     coloured: bool = False
@@ -294,9 +288,6 @@ def _exit(exit_, racks: dict[int, SceneRack], tray_y: float) -> SceneExit:
 def build_floor_scene(floor, placed, runs=(), exits=(), areas=(), coloured_areas=False) -> FloorScene:
     """
     Stand a floor up in 3D, from the layout the reader is allowed to see.
-
-    `areas` are the locations drawn on the floor, from `build_areas`, and `coloured_areas` whether
-    a colouring was asked of them.
     """
     racks = [_scene_rack(p) for p in placed]
     by_id = {r.placed.rack.pk: r for r in racks}

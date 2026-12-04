@@ -1704,11 +1704,7 @@ a.lens-card__action:hover {
   border-top: 1px solid var(--lens-border);
 }
 
-/* ---- areas ----
- *
- * A location drawn on a floor: a building on a site plan, a storey on a section. Translucent, so
- * the drawing under it still reads, with an outline that keeps its weight at any zoom. Its name
- * carries a halo in the page's own background, so it reads over a busy architect's plan. */
+/* A location on a floor: translucent, so the drawing under it still reads, with a haloed name. */
 .lens-area-body {
   fill: var(--lens-accent);
   fill-opacity: .16;
@@ -1732,8 +1728,7 @@ a.lens-card__action:hover {
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--lens-bg);
-  /* In em, because the type size is the plan's and a site plan is drawn at a hundredth of the
-     scale of a room: a halo fixed in room centimetres would vanish on one and swallow the other. */
+  /* In em, since a site plan is drawn at a hundredth of a room's scale. */
   stroke-width: .16em;
   pointer-events: none;
   user-select: none;

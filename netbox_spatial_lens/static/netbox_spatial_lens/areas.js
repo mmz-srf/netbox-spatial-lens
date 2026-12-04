@@ -1,14 +1,7 @@
 /*
  * The locations on a floor, in the layout editor: put one down, move it, reshape it, take it off.
- *
- * A part of the editor (see editor.js), saved with the racks in one Save and undone with them.
- * An area is the outline of a location on the plan: a building on a site plan, a storey on a
- * building's section, a room on a storey. Its corners live in its polygon's `points`, and the
- * polygon is the only state this file keeps of it, as a rack's position lives in its data.
- *
- * Pick a location under Locations, then click the plan: it goes down as a rectangle. Drag an area
- * to move it, drag a corner to reshape it. Double-click an edge to add a corner there, and a
- * corner to take it away. Remove takes the selected area off the plan.
+ * A part of the editor (see editor.js), saved and undone with the racks; an area's corners live
+ * only in its polygon's `points`.
  */
 (function () {
   'use strict';
@@ -28,8 +21,7 @@
   const list = panel.querySelector('[data-lens-area-list]');
   const removeButton = panel.querySelector('[data-lens-area-remove]');
 
-  // Every area drawn and every panel row made in this session, by location id, on the plan or off
-  // it: undo puts back the element that was taken away.
+  // Every area and panel row made in this session, by location id, so undo puts back the same element.
   const nodes = new Map();
   layer.querySelectorAll('.lens-area').forEach((node) => nodes.set(node.dataset.locationId, node));
   const items = new Map();
@@ -45,9 +37,6 @@
   let drag = null;
   let handles = null;
 
-  /* ----------------------------------------------------------------------
-   * Corners
-   * ------------------------------------------------------------------- */
 
   function polygonOf(node) {
     return node.querySelector('.lens-area-body');
@@ -65,9 +54,7 @@
   const clampX = (x) => Math.min(Math.max(x, 0), floorWidth);
   const clampY = (y) => Math.min(Math.max(y, 0), floorDepth);
 
-  /* Write the corners back, and move the name to the middle of the outline. The server puts it at
-     the centre of the area when the plan is drawn; the middle of the corners is near enough while
-     dragging. */
+  /* Write the corners back; the name goes to the middle of the corners, near enough while dragging. */
   function setCorners(node, corners) {
     polygonOf(node).setAttribute('points', corners.map(([x, y]) => `${round(x)},${round(y)}`).join(' '));
     const label = node.querySelector('.lens-area-label');
@@ -97,9 +84,6 @@
     svg.appendChild(handles);
   }
 
-  /* ----------------------------------------------------------------------
-   * Selection and pending changes
-   * ------------------------------------------------------------------- */
 
   function select(node) {
     if (selected) selected.classList.remove('is-selected');
@@ -128,9 +112,6 @@
     refreshRemove();
   }
 
-  /* ----------------------------------------------------------------------
-   * Putting a location down
-   * ------------------------------------------------------------------- */
 
   list.addEventListener('click', function (event) {
     const item = event.target.closest('[data-lens-location]');
@@ -209,9 +190,6 @@
     select(null);
   });
 
-  /* ----------------------------------------------------------------------
-   * Moving and reshaping
-   * ------------------------------------------------------------------- */
 
   function press(event) {
     if (event.button !== 0 || !editor.editable()) return false;
@@ -271,8 +249,7 @@
   svg.addEventListener('dblclick', function (event) {
     if (!selected || !editor.editable()) return;
     const corners = cornersOf(selected);
-    // The press captured the pointer, so the browser sends the double click to the plan itself;
-    // what lies under the pointer is asked of the document instead.
+    // The press captured the pointer, so what lies under it is asked of the document.
     const under = document.elementFromPoint(event.clientX, event.clientY);
     const handle = under && under.closest('.lens-area-handle');
     if (handle) {
@@ -309,9 +286,6 @@
     return best;
   }
 
-  /* ----------------------------------------------------------------------
-   * Saving
-   * ------------------------------------------------------------------- */
 
   function cornersForSave(node) {
     return cornersOf(node).map(([x, y]) => [round(x), round(y)]);
@@ -343,9 +317,6 @@
     }
   }
 
-  /* ----------------------------------------------------------------------
-   * What the editor asks of a part
-   * ------------------------------------------------------------------- */
 
   editor.addPart({
     snapshot: function () {
