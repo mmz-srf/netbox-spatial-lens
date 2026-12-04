@@ -1,11 +1,6 @@
 """
-The colourings of the locations drawn on a floor: the buildings of a site plan, the storeys of a
-section.
-
-A location is coloured by what is in it: the racks in it and in every location under it, so a
-building reads the space and the power of all its storeys together. The racks come in the
-context, read once for every area on the floor, and space and power are walked once over all of
-them, whatever the number of areas.
+The colourings of the locations drawn on a floor, by the racks in each and in every location under
+it, so a building reads the space and power of all its storeys together.
 """
 
 from collections.abc import Sequence
@@ -45,10 +40,9 @@ def _summed(locations: Sequence, context: Context, per_rack: dict) -> dict[int, 
 )
 def space(locations: Sequence, context: Context) -> dict[int, Reading]:
     """
-    Occupied U against total U, over every rack in the location and the locations under it.
+    Occupied U against total U, over every rack under the location.
 
-    A location with no rack of a known height is no data, not empty: a storey with no racks
-    recorded and a storey with empty racks are different answers.
+    No rack of a known height is no data, not empty: no racks recorded and empty racks are different answers.
     """
     readings = {}
     for location_id, (used, total) in _summed(
@@ -71,9 +65,7 @@ def space(locations: Sequence, context: Context) -> dict[int, Reading]:
     bands=UTILISATION,
 )
 def power(locations: Sequence, context: Context) -> dict[int, Reading]:
-    """
-    Allocated draw against feed capacity, over every rack in the location with a feed recorded.
-    """
+    """Allocated draw against feed capacity, over every rack under the location with a feed recorded."""
     readings = {}
     for location_id, (allocated, capacity) in _summed(
         locations, context, floor_power_utilisation(_every_rack(context))
@@ -87,9 +79,7 @@ def power(locations: Sequence, context: Context) -> dict[int, Reading]:
 
 @builtin(Level.LOCATIONS, 'status', label='Status', description='What is live, planned or being retired.')
 def status(locations: Sequence, context: Context) -> dict[int, Reading]:
-    """
-    The location's own status, in the colour NetBox gives it.
-    """
+    """The location's own status, in the colour NetBox gives it."""
     return {
         location.pk: Reading(
             location.get_status_display(),
@@ -102,7 +92,5 @@ def status(locations: Sequence, context: Context) -> dict[int, Reading]:
 
 @builtin(Level.LOCATIONS, 'tenant', label='Tenant', description='Who each location belongs to.')
 def tenant(locations: Sequence, context: Context) -> dict[int, Reading]:
-    """
-    Who each location belongs to.
-    """
+    """Who each location belongs to."""
     return by_name(locations, 'tenant')

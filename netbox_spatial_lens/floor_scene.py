@@ -205,7 +205,7 @@ class SceneLayer:
 
 @dataclass
 class SceneArea:
-    """A location flat on the floor, as on the plan; `coloured` says whether a colouring was asked, `faint` draws it light."""
+    """A location flat on the floor, as on the plan; `coloured` if a colouring was asked, `faint` drawn light."""
 
     area: object
     coloured: bool = False
