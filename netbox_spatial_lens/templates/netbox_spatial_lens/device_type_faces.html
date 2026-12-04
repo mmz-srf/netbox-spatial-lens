@@ -19,15 +19,27 @@
           </p>
         {% elif not port_groups %}
           <p class="text-muted mb-0">
-            This device type has no port templates. Add its interfaces, front and rear ports,
-            console and power ports to it, and they can be placed here.
+            This {{ noun }} has no port or module bay templates. Add its interfaces, front and rear
+            ports, console and power ports and module bays to it, and they can be placed here.
           </p>
         {% else %}
           <div class="lens-toolbar">
-            <div class="btn-group btn-group-sm" role="group" aria-label="Face">
-              <button type="button" class="btn btn-outline-secondary active" data-lens-side="front" aria-pressed="true">Front</button>
-              <button type="button" class="btn btn-outline-secondary" data-lens-side="rear" aria-pressed="false">Rear</button>
-            </div>
+            {% if aspect %}
+              {% comment %}
+              A module type has no image and no size in NetBox. The proportions only change how
+              its face is drawn here, since the ports are kept in fractions of it.
+              {% endcomment %}
+              <form method="get" class="input-group input-group-sm lens-faceplate__aspect">
+                <label class="input-group-text" for="lens-aspect">Width : height</label>
+                <input type="number" class="form-control" id="lens-aspect" name="aspect" value="{{ aspect }}" min="0.25" max="40" step="0.05">
+                <button type="submit" class="btn btn-outline-secondary">Draw</button>
+              </form>
+            {% else %}
+              <div class="btn-group btn-group-sm" role="group" aria-label="Face">
+                <button type="button" class="btn btn-outline-secondary active" data-lens-side="front" aria-pressed="true">Front</button>
+                <button type="button" class="btn btn-outline-secondary" data-lens-side="rear" aria-pressed="false">Rear</button>
+              </div>
+            {% endif %}
             <div class="input-group input-group-sm lens-faceplate__spread" data-lens-editing>
               <select class="form-select form-select-sm" data-lens-spread-pattern aria-label="How to spread the ports">
                 <option value="row">In one row</option>
@@ -76,6 +88,11 @@
             arrow keys. Shift-click a second port in the list to pick a run of them, place the first
             and the last, and Spread places the rest between them. The rack view lets each cable
             leave from the port it is plugged into.
+            A module bay is placed the same way: a module in it is drawn inside its rectangle, by its
+            module type's own Port layout, or with its ports side by side across the bay where its
+            type has none.
+            {% if aspect %}The ports are named as the templates name them, <code>{module}</code>
+            and all, so the layout serves the module in any bay.{% endif %}
           </p>
         {% endif %}
       </div>

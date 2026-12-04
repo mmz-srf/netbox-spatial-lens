@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from netbox.plugins import get_plugin_config
 
 from netbox_spatial_lens.elevation import RackElevation, unit_offset
-from netbox_spatial_lens.faceplate.geometry import PortRect, place_of
+from netbox_spatial_lens.faceplate.geometry import PortRect, place_of, spread
 from netbox_spatial_lens.geometry import MM_PER_INCH, natural_key, rack_footprint_cm
 
 __all__ = (
@@ -492,29 +492,46 @@ def _cabinet_side(face: str, mounted) -> str:
     return face
 
 
-def _ends(run, placed) -> list[tuple[int, str, str]]:
-    """The ends of a run on devices drawn in this cabinet, as (device id, termination type, port name)."""
-    ends = [(run.local_device.pk, run.termination_type, run.termination_name)]
+def _ends(run, placed) -> list[tuple[int, str, str, int | None]]:
+    """
+    The ends of a run on devices drawn in this cabinet, as (device id, termination type, port
+    name, id of the module the port is on).
+    """
+    ends = [(run.local_device.pk, run.termination_type, run.termination_name, run.termination_module_id)]
     if _is_internal(run, placed):
-        ends.append((run.peer_device.pk, run.peer_termination_type, run.peer_termination_name))
+        ends.append(
+            (run.peer_device.pk, run.peer_termination_type, run.peer_termination_name, run.peer_termination_module_id)
+        )
     return ends
 
 
-def _stored_places(runs, mounted_by_id: dict, layouts) -> dict[tuple[int, int], tuple[str, PortRect]]:
+def _stored_places(runs, mounted_by_id: dict, layouts, modules=None) -> dict[tuple[int, int], tuple[str, PortRect]]:
     """
     The cable ends whose port has a stored place, keyed by (cable id, device id): the side of the
     cabinet the port is on, and its rectangle on that face.
+
+    The ports of a module whose type places none of them share the module's face, side by side
+    in name order, so the cables into a linecard with no layout leave from across its bay.
     """
     places = {}
     if not layouts:
         return places
+    sharing: dict[int, list] = {}
     for run in runs:
-        for device_id, termination_type, name in _ends(run, mounted_by_id):
+        for device_id, termination_type, name, module_id in _ends(run, mounted_by_id):
             mounted = mounted_by_id[device_id]
-            found = place_of(layouts, mounted.device.device_type_id, termination_type, name)
-            if found is not None:
-                face, rect = found
-                places[(run.cable.pk, device_id)] = (_cabinet_side(face, mounted), rect)
+            found = place_of(layouts, modules or {}, mounted.device.device_type_id, termination_type, name, module_id)
+            if found is None:
+                continue
+            side = _cabinet_side(found.face, mounted)
+            if found.rect is not None:
+                places[(run.cable.pk, device_id)] = (side, found.rect)
+            else:
+                sharing.setdefault(found.module_id, []).append((name, (run.cable.pk, device_id), side, found.frame))
+    for ends in sharing.values():
+        rects = spread([name for name, *_ in ends], ends[0][3])
+        for name, key, side, _ in ends:
+            places[key] = (side, rects[name])
     return places
 
 
@@ -541,7 +558,7 @@ def _sides(
     return {
         (run.cable.pk, device_id): side(run.cable.pk, termination_type, device_id)
         for run in runs
-        for device_id, termination_type, _ in _ends(run, mounted_by_id)
+        for device_id, termination_type, *_ in _ends(run, mounted_by_id)
     }
 
 
@@ -678,12 +695,13 @@ def _band_box(frame: CabinetFrame, band) -> Box:
     )
 
 
-def build_scene(elevation: RackElevation, layouts: dict | None = None) -> RackScene:
+def build_scene(elevation: RackElevation, layouts=None, modules=None) -> RackScene:
     """
     Lay a rack out in 3D, from the elevation of it the reader is allowed to see.
 
-    `layouts` are the stored faces of the rack's device types the reader may see, as
-    `faceplate.models.layouts_for` reads them; a cable plugged into a placed port leaves from it.
+    `layouts` are the stored faces of the rack's device and module types the reader may see, and
+    `modules` the modules in its devices, as `faceplate.models.layouts_for` and `modules_for`
+    read them; a cable plugged into a placed port leaves from it.
     """
     rack = elevation.rack
     frame = CabinetFrame(rack)
@@ -694,7 +712,7 @@ def build_scene(elevation: RackElevation, layouts: dict | None = None) -> RackSc
     # A run the elevation could not attach to a cable row has nothing to be picked by.
     runs = [run for run in elevation.runs if run.cable is not None and run.local_device.pk in boxes]
     front_roles = [str(word).lower() for word in get_plugin_config('netbox_spatial_lens', 'front_cabled_roles') or []]
-    places = _stored_places(runs, mounted_by_id, layouts)
+    places = _stored_places(runs, mounted_by_id, layouts, modules)
     sides = _sides(runs, mounted_by_id, front_roles, places)
 
     return RackScene(

@@ -9,7 +9,7 @@ so there is one way to write a placement and one set of permissions guarding it.
 from dataclasses import dataclass
 
 from circuits.models import Circuit, ProviderNetwork
-from dcim.models import Device, Rack, Site
+from dcim.models import Device, Module, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count
 from django.http import JsonResponse
@@ -25,7 +25,7 @@ from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.elevation import build_elevation, rack_summary
 from netbox_spatial_lens.faceplate import views as faceplate_views  # noqa: F401  (registers the Port layout tab)
-from netbox_spatial_lens.faceplate.models import FaceLayout, layouts_for
+from netbox_spatial_lens.faceplate.models import FaceLayout, layouts_for, modules_for
 from netbox_spatial_lens.field_filters import cells_for, field_filters
 from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs, cabling_facts, cabling_legend
 from netbox_spatial_lens.floor_scene import build_floor_scene
@@ -389,10 +389,12 @@ class RackLensView(generic.ObjectView):
                 runs_by_device.setdefault(run.peer_device.pk, []).append(run)
 
         stage = three_stage()
-        # Where the ports sit on the faces of the rack's device types, in one query, and only the
-        # layouts the reader may see: without them a cable leaves from where it always did.
+        # Where the ports sit on the faces of the rack's device and module types, in two queries,
+        # and only what the reader may see: without it a cable leaves from where it always did.
+        modules = modules_for({mounted.device.pk for mounted in devices}, Module.objects.restrict(request.user, 'view'))
         layouts = layouts_for(
             {mounted.device.device_type_id for mounted in devices},
+            {slot.module_type_id for slot in modules.values()},
             FaceLayout.objects.restrict(request.user, 'view'),
         )
 
@@ -415,7 +417,7 @@ class RackLensView(generic.ObjectView):
             'three_imports': stage.imports,
             'rack3d_config': {
                 **stage.config,
-                'scene': build_scene(elevation, layouts=layouts).as_json(),
+                'scene': build_scene(elevation, layouts=layouts, modules=modules).as_json(),
                 # The drawing lights and tints its own meshes, so it needs the colours a
                 # stylesheet would otherwise have painted: the selection in both themes, and
                 # the red reserved units are drawn in.

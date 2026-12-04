@@ -1,6 +1,7 @@
 /*
- * The Port layout editor: a rectangle over each port of a device type, on its front or rear
- * image, saved through the REST API as one list per face.
+ * The Port layout editor: a rectangle over each port and module bay of a device type, on its
+ * front or rear image, or of a module type, on the one face it shows out of its bay, saved through
+ * the REST API as one list per face.
  *
  * The page config (`faceplate/views.py`) gives the face's size in millimetres, the default size of
  * each kind of port as a fraction of it, the port names in order, and the saved layouts. The face
@@ -228,7 +229,7 @@
       node('image', { href: url, x: 0, y: 0, width: W, height: H, preserveAspectRatio: 'none' }, background);
     } else {
       const text = node('text', { x: W / 2, y: H / 2, class: 'lens-faceplate__missing' }, background);
-      text.textContent = `This device type has no ${side} image`;
+      text.textContent = config.missing[side];
     }
   }
 
@@ -486,7 +487,8 @@
       const saved = await request('PATCH', detailUrl(known.id), { ports });
       stored[face] = { id: saved.id, lastUpdated: saved.last_updated };
     } else if (ports.length) {
-      const saved = await request('POST', config.listUrl, { device_type: config.deviceType, face, ports });
+      const owner = { [config.owner.field]: config.owner.id };
+      const saved = await request('POST', config.listUrl, { ...owner, face, ports });
       stored[face] = { id: saved.id, lastUpdated: saved.last_updated };
     }
     baseline[face] = JSON.stringify(ports);

@@ -203,6 +203,9 @@ class CableRun:
     # names a port; empty for a far end the reader may not see.
     termination_name: str = ''
     peer_termination_name: str = ''
+    # The module each port is on, if any, so a port on a linecard is placed through its bay.
+    termination_module_id: int | None = None
+    peer_termination_module_id: int | None = None
 
     @property
     def kind_label(self) -> str:
@@ -339,13 +342,14 @@ def build_runs(
         peer_device = getattr(peer.obj, 'device', None)
         if peer.device_id and peer.device_id not in visible:
             peer_device, peer_name, peer_port_name, peer_rack = None, RESTRICTED_LABEL, RESTRICTED_LABEL, None
-            peer_termination_id, peer_termination_name = None, ''
+            peer_termination_id, peer_termination_name, peer_module_id = None, '', None
         else:
             peer_name = f'{peer_device} \u00b7 {peer.obj}' if peer_device else str(peer.obj)
             peer_port_name = str(peer.obj)
             peer_rack = racks.get(peer.rack_id)
             peer_termination_id = peer.object_id
             peer_termination_name = getattr(peer.obj, 'name', '')
+            peer_module_id = getattr(peer.obj, 'module_id', None)
         runs.append(
             CableRun(
                 cable=cables.get(cable_id),
@@ -364,6 +368,8 @@ def build_runs(
                 peer_termination_id=peer_termination_id,
                 termination_name=getattr(local.obj, 'name', ''),
                 peer_termination_name=peer_termination_name,
+                termination_module_id=getattr(local.obj, 'module_id', None),
+                peer_termination_module_id=peer_module_id,
             )
         )
 

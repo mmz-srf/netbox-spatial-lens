@@ -304,12 +304,27 @@ The models also have the usual NetBox endpoints: `floors`, `rack-placements`, `f
 
 ## Place ports through the REST API
 
-`/api/plugins/spatial-lens/face-layouts/` holds where the ports of a device type sit on its front and its rear, one object per face: what the **Port layout** tab of a device type edits and the rack view reads. Filter by `device_type_id` and `face`.
+`/api/plugins/spatial-lens/face-layouts/` holds where the ports and module bays of a device type sit on its front and its rear, and those of a module type on the face it shows out of its bay, one object per face: what the **Port layout** tab of a device type or a module type edits and the rack view reads. Filter by `device_type_id`, `module_type_id` and `face`.
 
 | Field | Holds |
 |---|---|
-| `device_type` | The device type, by id when written |
-| `face` | `front` or `rear`, as NetBox names the faces of a device; one object per face of a device type |
-| `ports` | A list of ports, each `kind`, `name`, `x`, `y`, `w` and `h` |
+| `device_type` | The device type, by id when written; or |
+| `module_type` | the module type, by id when written. A layout belongs to one of the two. |
+| `face` | `front` or `rear`, as NetBox names the faces of a device; one object per face. A module type has one face, `front`: the one it shows out of its bay. |
+| `ports` | A list of ports and bays, each `kind`, `name`, `x`, `y`, `w` and `h` |
 
-A port is named by `kind` and the `name` of its template, so one layout serves every device of the type. The kinds are named as the sections of a devicetype-library definition: `interfaces`, `front-ports`, `rear-ports`, `console-ports`, `console-server-ports`, `power-ports` and `power-outlets`. `x`, `y`, `w` and `h` are the port's rectangle in fractions of the face, from its top-left corner as the face is seen from its own side, so `x` runs from the left of the front seen from in front and from the left of the rear seen from behind. The face is the device type's image as the rack view draws it: stretched over a 19-inch faceplate, ears included, as tall as the device type's units. A rectangle must lie inside the face, and a port is placed once per face; a layout that breaks either rule is refused with a 400 that names the port.
+A port is named by `kind` and the `name` of its template, so one layout serves every device or module of the type; a module type's template names keep their `{module}` token, so its layout serves the module in any bay. The kinds are named as the sections of a devicetype-library definition: `interfaces`, `front-ports`, `rear-ports`, `console-ports`, `console-server-ports`, `power-ports`, `power-outlets`, and `module-bays` for the bays modules sit in. `x`, `y`, `w` and `h` are the rectangle in fractions of the face, from its top-left corner as the face is seen from its own side, so `x` runs from the left of the front seen from in front and from the left of the rear seen from behind. A device type's face is its image as the rack view draws it: stretched over a 19-inch faceplate, ears included, as tall as the device type's units. A rectangle must lie inside the face, and a port is placed once per face; a layout that breaks either rule is refused with a 400 that names every bad entry.
+
+The rack view places a port in this order:
+
+1. The device type's own entry for the port's finished name, as the device has it (`3/01`), wins.
+2. A port on a module is placed by its module type's layout, scaled into the module's face: the rectangle of its bay on the face of the type the bay belongs to, and so on up through every module the bay sits in, to the device. A module lies on the face of its bay.
+3. A port on a module whose type does not place it shares the module's face with the module's other ports, side by side in name order. An SFP, with one port, takes the whole cage its bay gives it, and needs no layout of its own.
+4. Any other port is spread across its face as before.
+
+```json
+POST /api/plugins/spatial-lens/face-layouts/
+{"device_type": 1077, "face": "front", "ports": [{"kind": "module-bays", "name": "3", "x": 0.04, "y": 0.2, "w": 0.92, "h": 0.077}]}
+POST /api/plugins/spatial-lens/face-layouts/
+{"module_type": 31, "face": "front", "ports": [{"kind": "module-bays", "name": "{module}/01", "x": 0.056, "y": 0.25, "w": 0.05, "h": 0.31}]}
+```

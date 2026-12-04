@@ -5,7 +5,7 @@ in the rack view that leaves from them.
 
 import json
 
-from dcim.models import Device, InterfaceTemplate
+from dcim.models import Device, Interface, InterfaceTemplate, Module, ModuleBay, ModuleBayTemplate, ModuleType
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 from django.urls import reverse
@@ -13,8 +13,8 @@ from utilities.api import get_serializer_for_model
 
 from netbox_spatial_lens.elevation import build_elevation
 from netbox_spatial_lens.faceplate.api import FaceLayoutSerializer
-from netbox_spatial_lens.faceplate.geometry import PortRect, place_of, validate_ports
-from netbox_spatial_lens.faceplate.models import FaceLayout, layouts_for
+from netbox_spatial_lens.faceplate.geometry import Layouts, ModuleSlot, PortRect, place_of, validate_ports
+from netbox_spatial_lens.faceplate.models import FaceLayout, layouts_for, modules_for
 from netbox_spatial_lens.scene import FRONT, REAR, Box, build_scene, face_point
 from netbox_spatial_lens.tests.base import LensTestCase, cable, make_device, make_rack
 from netbox_spatial_lens.tests.test_views import ViewTestCase, grant
@@ -109,23 +109,93 @@ class FacePointTest(SimpleTestCase):
         self.assertAlmostEqual(z, self.box.rear_z)
 
 
-LAYOUTS = {
-    (7, 'front'): {('interfaces', 'eth0'): PortRect(0.1, 0.2, 0.05, 0.3)},
-    (7, 'rear'): {('power-ports', 'psu0'): PortRect(0.8, 0.2, 0.1, 0.5)},
-}
+LAYOUTS = Layouts(
+    device_types={
+        (7, 'front'): {('interfaces', 'eth0'): PortRect(0.1, 0.2, 0.05, 0.3)},
+        (7, 'rear'): {('power-ports', 'psu0'): PortRect(0.8, 0.2, 0.1, 0.5)},
+    }
+)
 
 
 class PlaceOfTest(SimpleTestCase):
     layouts = LAYOUTS
 
     def test_a_port_is_found_on_the_face_it_was_placed_on(self):
-        self.assertEqual(place_of(self.layouts, 7, 'dcim.interface', 'eth0')[0], 'front')
-        self.assertEqual(place_of(self.layouts, 7, 'dcim.powerport', 'psu0')[0], 'rear')
+        self.assertEqual(place_of(self.layouts, {}, 7, 'dcim.interface', 'eth0').face, 'front')
+        self.assertEqual(place_of(self.layouts, {}, 7, 'dcim.powerport', 'psu0').face, 'rear')
 
     def test_a_port_with_no_place_is_none(self):
-        self.assertIsNone(place_of(self.layouts, 7, 'dcim.interface', 'eth9'))
-        self.assertIsNone(place_of(self.layouts, 8, 'dcim.interface', 'eth0'))
-        self.assertIsNone(place_of(self.layouts, 7, 'circuits.circuittermination', 'eth0'))
+        self.assertIsNone(place_of(self.layouts, {}, 7, 'dcim.interface', 'eth9'))
+        self.assertIsNone(place_of(self.layouts, {}, 8, 'dcim.interface', 'eth0'))
+        self.assertIsNone(place_of(self.layouts, {}, 7, 'circuits.circuittermination', 'eth0'))
+
+
+# A chassis (device type 7) with a linecard (module type 20) in its bay 3, and an SFP (module type 30)
+# in the linecard's bay for port 1. Module 101 is the linecard, 102 the SFP.
+BAY = PortRect(0.04, 0.2, 0.92, 0.08)
+SFP_CAGE = PortRect(0.05, 0.25, 0.05, 0.5)
+LINECARD_PORT = PortRect(0.5, 0.25, 0.05, 0.5)
+MODULE_LAYOUTS = Layouts(
+    device_types={
+        (7, 'front'): {('module-bays', '3'): BAY, ('interfaces', 'Ethernet3/9'): PortRect(0.9, 0.9, 0.05, 0.05)},
+    },
+    module_types={
+        20: {
+            ('module-bays', 'SFP {module}/1'): SFP_CAGE,
+            ('interfaces', 'Ethernet{module}/2'): LINECARD_PORT,
+            ('interfaces', 'Ethernet{module}/9'): LINECARD_PORT,
+        },
+        30: {},
+    },
+)
+MODULES = {
+    101: ModuleSlot(module_type_id=20, bay_name='3', bay_position='3', parent_id=None),
+    102: ModuleSlot(module_type_id=30, bay_name='SFP 3/1', bay_position='1', parent_id=101),
+}
+
+
+class ModulePlaceTest(SimpleTestCase):
+    """A port on a module is placed through the bays it sits in, as deep as they go."""
+
+    def test_a_rectangle_inside_another_is_scaled_into_it(self):
+        inner = PortRect(0.5, 0.5, 0.5, 0.5).within(PortRect(0.2, 0.4, 0.4, 0.2))
+        for got, expected in zip((inner.x, inner.y, inner.w, inner.h), (0.4, 0.5, 0.2, 0.1), strict=True):
+            self.assertAlmostEqual(got, expected)
+
+    def test_a_port_of_a_module_type_lands_inside_its_bay(self):
+        found = place_of(MODULE_LAYOUTS, MODULES, 7, 'dcim.interface', 'Ethernet3/2', module_id=101)
+        self.assertEqual(found.face, 'front')
+        self.assertEqual(found.rect, LINECARD_PORT.within(BAY))
+
+    def test_a_module_with_no_layout_spreads_its_ports_over_its_bay(self):
+        # The SFP's type places nothing, so its port takes the cage the linecard gives it.
+        found = place_of(MODULE_LAYOUTS, MODULES, 7, 'dcim.interface', 'Ethernet3/1/1', module_id=102)
+        self.assertIsNone(found.rect)
+        self.assertEqual(found.module_id, 102)
+        self.assertEqual(found.frame, SFP_CAGE.within(BAY))
+
+    def test_the_device_types_own_entry_wins(self):
+        found = place_of(MODULE_LAYOUTS, MODULES, 7, 'dcim.interface', 'Ethernet3/9', module_id=101)
+        self.assertEqual(found.rect, PortRect(0.9, 0.9, 0.05, 0.05))
+
+    def test_a_bay_with_no_rectangle_places_nothing(self):
+        modules = {**MODULES, 101: ModuleSlot(module_type_id=20, bay_name='4', bay_position='4', parent_id=None)}
+        self.assertIsNone(place_of(MODULE_LAYOUTS, modules, 7, 'dcim.interface', 'Ethernet4/2', module_id=101))
+
+    def test_a_name_with_a_token_per_level_resolves_level_by_level(self):
+        layouts = Layouts(
+            device_types=MODULE_LAYOUTS.device_types,
+            module_types={
+                **MODULE_LAYOUTS.module_types,
+                30: {('interfaces', 'Ethernet{module}/{module}'): LINECARD_PORT},
+            },
+        )
+        found = place_of(layouts, MODULES, 7, 'dcim.interface', 'Ethernet3/1', module_id=102)
+        self.assertEqual(found.rect, LINECARD_PORT.within(SFP_CAGE.within(BAY)))
+
+    def test_a_module_that_is_its_own_parent_does_not_loop(self):
+        modules = {101: ModuleSlot(module_type_id=20, bay_name='x', bay_position='1', parent_id=101)}
+        self.assertIsNone(place_of(MODULE_LAYOUTS, modules, 7, 'dcim.interface', 'Ethernet1/2', module_id=101))
 
 
 class StoredPositionSceneTest(LensTestCase):
@@ -141,7 +211,7 @@ class StoredPositionSceneTest(LensTestCase):
     def _scene(self):
         elevation = build_elevation(self.rack)
         types = {m.device.device_type_id for m in elevation.devices}
-        return build_scene(elevation, layouts=layouts_for(types, FaceLayout.objects.all()))
+        return build_scene(elevation, layouts=layouts_for(types, (), FaceLayout.objects.all()))
 
     def _start(self, scene, link):
         routed = next(c for c in scene.cables if c.run.cable.pk == link.pk)
@@ -190,15 +260,98 @@ class StoredPositionSceneTest(LensTestCase):
         for device_type_id in types:
             FaceLayout.objects.create(device_type_id=device_type_id, face='front', ports=[port('eth0')])
         with self.assertNumQueries(1):
-            layouts_for(types, FaceLayout.objects.all())
+            layouts_for(types, (), FaceLayout.objects.all())
+
+
+class ModuleSceneTest(LensTestCase):
+    """A cable plugged into a port on a module leaves from the port, through the bay it sits in."""
+
+    def setUp(self):
+        self.rack = make_rack(self.site, u_height=12)
+        self.chassis = make_device(
+            self.site, self.rack, 'chassis', self.role, self.manufacturer, position=1, u_height=4
+        )
+        self.peer = make_device(self.site, self.rack, 'peer', self.role, self.manufacturer, position=8, interfaces=2)
+        self.linecard_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='LC-36')
+        bay = ModuleBay.objects.create(device=self.chassis, name='3', position='3')
+        self.linecard = Module.objects.create(device=self.chassis, module_bay=bay, module_type=self.linecard_type)
+        self.ports = [
+            Interface.objects.create(
+                device=self.chassis, module=self.linecard, name=f'Ethernet3/{n}', type='10gbase-x-sfpp'
+            )
+            for n in (1, 2)
+        ]
+        self.links = [cable(p, self.peer.interfaces.get(name=f'eth{i}')) for i, p in enumerate(self.ports)]
+        FaceLayout.objects.create(
+            device_type=self.chassis.device_type,
+            face='front',
+            ports=[port('3', x=0.0, y=0.5, w=1.0, h=0.25, kind='module-bays')],
+        )
+
+    def _scene(self):
+        elevation = build_elevation(self.rack)
+        modules = modules_for({m.device.pk for m in elevation.devices}, Module.objects.all())
+        layouts = layouts_for(
+            {m.device.device_type_id for m in elevation.devices},
+            {slot.module_type_id for slot in modules.values()},
+            FaceLayout.objects.all(),
+        )
+        return build_scene(elevation, layouts=layouts, modules=modules)
+
+    def _start(self, scene, link):
+        routed = next(c for c in scene.cables if c.run.cable.pk == link.pk)
+        return routed.points[0] if routed.run.local_device.pk == self.chassis.pk else routed.points[-1]
+
+    def _box(self, scene):
+        return next(d.box for d in scene.devices if d.device.pk == self.chassis.pk)
+
+    def test_a_port_placed_on_its_module_type_is_placed_inside_the_bay(self):
+        FaceLayout.objects.create(
+            module_type=self.linecard_type, face='front', ports=[port('Ethernet{module}/2', x=0.5, y=0.0, w=0.5, h=1.0)]
+        )
+        scene = self._scene()
+        box = self._box(scene)
+        x, y, z = self._start(scene, self.links[1])
+        # The port is the right half of the bay, and the bay the third quarter of the face from the top.
+        self.assertAlmostEqual(x, box.x - box.w / 2 + 0.75 * box.w)
+        self.assertAlmostEqual(y, box.y + box.h / 2 - 0.625 * box.h)
+        self.assertAlmostEqual(z, box.front_z)
+
+    def test_a_module_with_no_layout_spreads_its_ports_across_its_bay(self):
+        scene = self._scene()
+        box = self._box(scene)
+        first, second = (self._start(scene, link) for link in self.links)
+        self.assertAlmostEqual(first[0], box.x - box.w / 2 + 0.25 * box.w)
+        self.assertAlmostEqual(second[0], box.x - box.w / 2 + 0.75 * box.w)
+        self.assertAlmostEqual(first[1], box.y + box.h / 2 - 0.625 * box.h)
+
+    def test_the_modules_of_a_rack_are_one_query(self):
+        with self.assertNumQueries(1):
+            modules_for({self.chassis.pk, self.peer.pk}, Module.objects.all())
 
 
 class FaceLayoutModelTest(LensTestCase):
+    def setUp(self):
+        self.device = make_device(self.site, make_rack(self.site), 'srv', self.role, self.manufacturer)
+        self.module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='LC')
+
     def test_clean_refuses_a_bad_rectangle(self):
-        device = make_device(self.site, make_rack(self.site), 'srv', self.role, self.manufacturer)
-        layout = FaceLayout(device_type=device.device_type, face='front', ports=[port('eth0', x=2)])
+        layout = FaceLayout(device_type=self.device.device_type, face='front', ports=[port('eth0', x=2)])
         with self.assertRaises(ValidationError):
             layout.full_clean()
+
+    def test_a_layout_belongs_to_a_device_type_or_a_module_type_not_both(self):
+        both = FaceLayout(device_type=self.device.device_type, module_type=self.module_type, face='front')
+        neither = FaceLayout(face='front')
+        for layout in (both, neither):
+            with self.subTest(layout=layout.device_type_id), self.assertRaises(ValidationError):
+                layout.full_clean()
+
+    def test_a_module_type_has_only_the_face_it_shows(self):
+        # A module shows one face, the one that looks out of its bay.
+        with self.assertRaises(ValidationError):
+            FaceLayout(module_type=self.module_type, face='rear').full_clean()
+        FaceLayout(module_type=self.module_type, face='front').full_clean()
 
 
 class PortLayoutTabTest(ViewTestCase):
@@ -235,6 +388,34 @@ class PortLayoutTabTest(ViewTestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_a_module_type_has_a_tab_of_its_own(self):
+        module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='LC-8')
+        InterfaceTemplate.objects.create(module_type=module_type, name='Ethernet{module}/1', type='10gbase-x-sfpp')
+        ModuleBayTemplate.objects.create(module_type=module_type, name='SFP {module}/1', position='1')
+        response = self.client.get(reverse('dcim:moduletype_lens_faces', args=[module_type.pk]))
+        self.assertEqual(response.status_code, 200)
+        config = response.context['faceplate_config']
+        # Named as the templates are, token and all: one layout serves the module in any bay.
+        self.assertEqual(config['templates']['interfaces'], ['Ethernet{module}/1'])
+        self.assertEqual(config['templates']['module-bays'], ['SFP {module}/1'])
+        self.assertEqual(config['faces'], ['front'])
+        self.assertEqual(config['owner'], {'field': 'module_type', 'id': module_type.pk})
+
+    def test_the_device_types_bays_can_be_placed(self):
+        ModuleBayTemplate.objects.create(device_type=self.device.device_type, name='3', position='3')
+        response = self.client.get(reverse('dcim:devicetype_lens_faces', args=[self.device.device_type.pk]))
+        self.assertEqual(response.context['faceplate_config']['templates']['module-bays'], ['3'])
+
+    def test_the_api_stores_a_module_type_layout(self):
+        module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='LC-8')
+        response = self.client.post(
+            reverse('plugins-api:netbox_spatial_lens-api:facelayout-list'),
+            data=json.dumps({'module_type': module_type.pk, 'face': 'front', 'ports': [port('Ethernet{module}/1')]}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(FaceLayout.objects.get(module_type=module_type).ports[0]['name'], 'Ethernet{module}/1')
 
     def test_the_api_deletes_a_layout(self):
         layout = FaceLayout.objects.create(device_type=self.device.device_type, face='front', ports=[])
