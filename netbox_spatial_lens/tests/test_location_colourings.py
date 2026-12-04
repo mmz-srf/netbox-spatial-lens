@@ -2,6 +2,8 @@
 The colourings of the locations on a floor: a building reads what is in all its storeys.
 """
 
+import re
+
 from dcim.models import Location, Rack
 from django.db import connection
 from django.test import SimpleTestCase
@@ -111,3 +113,38 @@ class FloorAreaColouringTest(LensTestCase):
                 area.label,
                 expected.evaluate([area.location], racks={area.location.pk: area.racks})[area.location.pk].label,
             )
+
+
+class SitePlanColouringLinkTest(LensTestCase):
+    """
+    On a plan with no racks the toolbar colours the areas, so picking another colouring drops the
+    bands picked in the areas' legend; dropping the racks' left the old bands narrowing the new one.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        from netbox_spatial_lens.geometry import rectangle_outline
+        from netbox_spatial_lens.models import LocationPlacement
+        from netbox_spatial_lens.tests.base import make_floor
+
+        super().setUpTestData()
+        building = Location.objects.create(site=cls.site, name='Building', slug='building')
+        cls.floor = make_floor(cls.site, name='Site plan', width=20, depth=10)
+        LocationPlacement.objects.create(floor=cls.floor, location=building, points=rectangle_outline(0, 0, 1000, 1000))
+
+    def setUp(self):
+        from utilities.testing import create_test_user
+
+        user = create_test_user()
+        user.is_superuser = True
+        user.save()
+        self.client.force_login(user)
+
+    def test_a_location_colouring_drops_the_area_bands(self):
+        response = self.client.get(self.floor.get_absolute_url())
+        self.assertEqual(response.context['legend_group'], 'areas')
+        links = re.findall(r'<a href="\?colour=[^"]*"[^>]*>', response.content.decode())
+        self.assertEqual(len(links), len(response.context['colourings']))
+        for link in links:
+            self.assertIn('data-lens-keep-state', link)
+            self.assertIn('data-lens-drop-bands="areas"', link)
