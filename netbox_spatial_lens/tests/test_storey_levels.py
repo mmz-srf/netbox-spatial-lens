@@ -199,6 +199,13 @@ class StoreyLevelPagesTest(StoreyTestCase):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:storeylevel_list'))
         self.assertContains(response, 'Technik Center')
 
+    def test_the_list_offers_no_bulk_edit(self):
+        # A level is kept once in a building, so no value is worth setting across several.
+        StoreyLevel.objects.create(location=self.ground, level=0)
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:storeylevel_list'))
+        self.assertContains(response, 'storey-levels/delete/')
+        self.assertNotContains(response, 'storey-levels/edit/')
+
     def test_the_form_refuses_a_second_level_in_a_building(self):
         StoreyLevel.objects.create(location=self.ground, level=0)
         response = self.client.post(

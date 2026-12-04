@@ -32,7 +32,6 @@ __all__ = (
     'RackPlacementFilterForm',
     'RackPlacementForm',
     'RackPlacementImportForm',
-    'StoreyLevelBulkEditForm',
     'StoreyLevelFilterForm',
     'StoreyLevelForm',
     'StoreyLevelImportForm',
@@ -321,9 +320,3 @@ class StoreyLevelFilterForm(NetBoxModelFilterSetForm):
         query_params={'site_id': '$site_id'},
     )
     tag = TagFilterField(model)
-
-
-class StoreyLevelBulkEditForm(NetBoxModelBulkEditForm):
-    """Only the tags: a level is kept once in a building, so none is worth setting across several."""
-
-    model = StoreyLevel

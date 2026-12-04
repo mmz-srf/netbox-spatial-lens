@@ -16,6 +16,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views import View
+from netbox.object_actions import AddObject, BulkDelete, BulkExport, BulkImport
 from netbox.plugins import get_plugin_config
 from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
@@ -77,7 +78,6 @@ __all__ = (
     'RackPlacementEditView',
     'RackPlacementListView',
     'StoreyLevelBulkDeleteView',
-    'StoreyLevelBulkEditView',
     'StoreyLevelBulkImportView',
     'StoreyLevelDeleteView',
     'StoreyLevelEditView',
@@ -735,6 +735,8 @@ class FloorLayerBulkDeleteView(generic.BulkDeleteView):
 
 class StoreyLevelListView(generic.ObjectListView):
     queryset = StoreyLevel.objects.select_related('location', 'building', 'site')
+    # No bulk edit: a level is kept once in a building, so none is worth setting across several.
+    actions = (AddObject, BulkImport, BulkExport, BulkDelete)
     table = tables.StoreyLevelTable
     filterset = filtersets.StoreyLevelFilterSet
     filterset_form = forms.StoreyLevelFilterForm
@@ -754,13 +756,6 @@ class StoreyLevelDeleteView(generic.ObjectDeleteView):
 class StoreyLevelBulkImportView(generic.BulkImportView):
     queryset = StoreyLevel.objects.all()
     model_form = forms.StoreyLevelImportForm
-
-
-class StoreyLevelBulkEditView(generic.BulkEditView):
-    queryset = StoreyLevel.objects.select_related('location', 'building', 'site')
-    filterset = filtersets.StoreyLevelFilterSet
-    table = tables.StoreyLevelTable
-    form = forms.StoreyLevelBulkEditForm
 
 
 class StoreyLevelBulkDeleteView(generic.BulkDeleteView):
