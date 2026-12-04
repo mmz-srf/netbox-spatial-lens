@@ -18,16 +18,20 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from numbers import Real
 
+from dcim.choices import DeviceFaceChoices
 from dcim.utils import resolve_module_placeholder, resolve_position_chain
 from django.core.exceptions import ValidationError
 
 from netbox_spatial_lens.geometry import MM_PER_INCH, natural_key
 
 __all__ = (
+    'BAYS',
     'DEFAULT_SIZE_MM',
     'FACE_WIDTH_MM',
+    'FRONT',
     'KIND_NAMES',
     'PORT_KINDS',
+    'REAR',
     'TEMPLATE_MODELS',
     'Layouts',
     'ModuleSlot',
@@ -52,6 +56,8 @@ PORT_KINDS = {
 }
 # A module bay is placed like a port, so the modules in it can be placed inside it.
 BAYS = 'module-bays'
+# The faces of a device, and of a module: its front looks out of its bay, its back the other way.
+FRONT, REAR = DeviceFaceChoices.FACE_FRONT, DeviceFaceChoices.FACE_REAR
 
 # The templates each kind is named by, by the model name of the template.
 TEMPLATE_MODELS = {**{kind: f'{model}template' for model, kind in PORT_KINDS.items()}, BAYS: 'modulebaytemplate'}
@@ -117,8 +123,8 @@ class ModuleSlot:
 @dataclass
 class Layouts:
     """
-    The stored faces a drawing reads: those of device types by (device type id, face), and the
-    one face of each module type by its id, each as rectangles keyed by (kind, name).
+    The stored faces a drawing reads, by (device type id, face) and by (module type id, face), each
+    as rectangles keyed by (kind, name).
     """
 
     device_types: dict = field(default_factory=dict)
@@ -193,7 +199,7 @@ def rects_of(ports: list) -> dict[tuple[str, str], PortRect]:
 
 def _device_entry(layouts: Layouts, device_type_id: int, key: tuple[str, str]) -> tuple[str, PortRect] | None:
     """A port or bay the device type places itself, by its finished name, and the face it is on."""
-    for face in ('front', 'rear'):
+    for face in (FRONT, REAR):
         rect = layouts.device_types.get((device_type_id, face), {}).get(key)
         if rect is not None:
             return face, rect
@@ -246,9 +252,14 @@ def _module_face(
     if parent is None or positions is None:
         return None
     face, frame = parent
-    entries = layouts.module_types.get(modules[slot.parent_id].module_type_id, {})
+    entries = layouts.module_types.get((modules[slot.parent_id].module_type_id, FRONT), {})
     rect = _on_module(entries, BAYS, slot.bay_name, positions)
     return (face, rect.within(frame)) if rect is not None else None
+
+
+def _behind(face: str, frame: PortRect) -> tuple[str, PortRect]:
+    """The same place on the other face of the device, as that face is seen from its own side."""
+    return (REAR if face == FRONT else FRONT), PortRect(1 - frame.x - frame.w, frame.y, frame.w, frame.h)
 
 
 def place_of(
@@ -263,9 +274,11 @@ def place_of(
     Where a port is on the face of its device, or None.
 
     The device type's own entry for the port's finished name wins. A port on a module is otherwise
-    placed by its module type's layout inside the module's face, found through the bays above it;
-    a module whose type does not place the port leaves `rect` empty for its ports to share its
-    face. `termination_type` is `app_label.model`, as the cabling names an end.
+    placed by its module type's layout inside the module's face, found through the bays above it,
+    or on the module's back, which lies behind its bay on the device's other face; a module whose
+    type does not place the port leaves `rect` empty for its ports to share its face, or its back
+    for a rear port, whose cable runs to the back of the rack. `termination_type` is
+    `app_label.model`, as the cabling names an end.
     """
     kind = PORT_KINDS.get(termination_type.rsplit('.', 1)[-1])
     if kind is None:
@@ -279,10 +292,13 @@ def place_of(
     positions = _positions(modules, module_id)
     if module_face is None or positions is None:
         return None
-    face, frame = module_face
-    rect = _on_module(layouts.module_types.get(modules[module_id].module_type_id, {}), kind, name, positions)
-    if rect is not None:
-        return Place(face=face, rect=rect.within(frame))
+    sides = {FRONT: module_face, REAR: _behind(*module_face)}
+    module_type_id = modules[module_id].module_type_id
+    for side, (face, frame) in sides.items():
+        rect = _on_module(layouts.module_types.get((module_type_id, side), {}), kind, name, positions)
+        if rect is not None:
+            return Place(face=face, rect=rect.within(frame))
+    face, frame = sides[REAR if kind == 'rear-ports' else FRONT]
     return Place(face=face, rect=None, module_id=module_id, frame=frame)
 
 

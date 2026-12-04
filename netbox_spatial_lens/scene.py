@@ -516,7 +516,7 @@ def _stored_places(runs, mounted_by_id: dict, layouts, modules=None) -> dict[tup
     places = {}
     if not layouts:
         return places
-    sharing: dict[int, list] = {}
+    sharing: dict[tuple[int, str], list] = {}
     for run in runs:
         for device_id, termination_type, name, module_id in _ends(run, mounted_by_id):
             mounted = mounted_by_id[device_id]
@@ -527,7 +527,9 @@ def _stored_places(runs, mounted_by_id: dict, layouts, modules=None) -> dict[tup
             if found.rect is not None:
                 places[(run.cable.pk, device_id)] = (side, found.rect)
             else:
-                sharing.setdefault(found.module_id, []).append((name, (run.cable.pk, device_id), side, found.frame))
+                sharing.setdefault((found.module_id, found.face), []).append(
+                    (name, (run.cable.pk, device_id), side, found.frame)
+                )
     for ends in sharing.values():
         rects = spread([name for name, *_ in ends], ends[0][3])
         for name, key, side, _ in ends:

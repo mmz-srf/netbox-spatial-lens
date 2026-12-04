@@ -5,10 +5,21 @@ in the rack view that leaves from them.
 
 import json
 
-from dcim.models import Device, Interface, InterfaceTemplate, Module, ModuleBay, ModuleBayTemplate, ModuleType
+from dcim.models import (
+    Device,
+    Interface,
+    InterfaceTemplate,
+    Module,
+    ModuleBay,
+    ModuleBayTemplate,
+    ModuleType,
+    RearPortTemplate,
+)
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 from django.urls import reverse
+from extras.models import ImageAttachment
 from utilities.api import get_serializer_for_model
 
 from netbox_spatial_lens.elevation import build_elevation
@@ -140,18 +151,24 @@ MODULE_LAYOUTS = Layouts(
         (7, 'front'): {('module-bays', '3'): BAY, ('interfaces', 'Ethernet3/9'): PortRect(0.9, 0.9, 0.05, 0.05)},
     },
     module_types={
-        20: {
+        (20, 'front'): {
             ('module-bays', 'SFP {module}/1'): SFP_CAGE,
             ('interfaces', 'Ethernet{module}/2'): LINECARD_PORT,
             ('interfaces', 'Ethernet{module}/9'): LINECARD_PORT,
         },
-        30: {},
+        (30, 'front'): {},
+        # A front-to-back cassette: LC on its front, a rear port on its back.
+        (40, 'front'): {('front-ports', '{module}/1'): LINECARD_PORT},
+        (40, 'rear'): {('rear-ports', '{module}/R1'): LINECARD_PORT},
     },
 )
 MODULES = {
     101: ModuleSlot(module_type_id=20, bay_name='3', bay_position='3', parent_id=None),
     102: ModuleSlot(module_type_id=30, bay_name='SFP 3/1', bay_position='1', parent_id=101),
+    103: ModuleSlot(module_type_id=40, bay_name='3', bay_position='3', parent_id=None),
 }
+# The bay seen from behind the device: the same place, its x running the other way.
+BAY_FROM_BEHIND = PortRect(1 - BAY.x - BAY.w, BAY.y, BAY.w, BAY.h)
 
 
 class ModulePlaceTest(SimpleTestCase):
@@ -187,7 +204,7 @@ class ModulePlaceTest(SimpleTestCase):
             device_types=MODULE_LAYOUTS.device_types,
             module_types={
                 **MODULE_LAYOUTS.module_types,
-                30: {('interfaces', 'Ethernet{module}/{module}'): LINECARD_PORT},
+                (30, 'front'): {('interfaces', 'Ethernet{module}/{module}'): LINECARD_PORT},
             },
         )
         found = place_of(layouts, MODULES, 7, 'dcim.interface', 'Ethernet3/1', module_id=102)
@@ -196,6 +213,17 @@ class ModulePlaceTest(SimpleTestCase):
     def test_a_module_that_is_its_own_parent_does_not_loop(self):
         modules = {101: ModuleSlot(module_type_id=20, bay_name='x', bay_position='1', parent_id=101)}
         self.assertIsNone(place_of(MODULE_LAYOUTS, modules, 7, 'dcim.interface', 'Ethernet1/2', module_id=101))
+
+    def test_the_back_of_a_module_is_on_the_back_of_the_device_behind_its_bay(self):
+        found = place_of(MODULE_LAYOUTS, MODULES, 7, 'dcim.rearport', '3/R1', module_id=103)
+        self.assertEqual(found.face, 'rear')
+        self.assertEqual(found.rect, LINECARD_PORT.within(BAY_FROM_BEHIND))
+        self.assertEqual(place_of(MODULE_LAYOUTS, MODULES, 7, 'dcim.frontport', '3/1', module_id=103).face, 'front')
+
+    def test_a_rear_port_with_no_place_is_spread_behind_the_bay(self):
+        # Its cable runs to the back of the rack, so it must not leave from the front of the bay.
+        found = place_of(MODULE_LAYOUTS, MODULES, 7, 'dcim.rearport', '3/R2', module_id=103)
+        self.assertEqual((found.face, found.rect, found.frame), ('rear', None, BAY_FROM_BEHIND))
 
 
 class StoredPositionSceneTest(LensTestCase):
@@ -351,11 +379,17 @@ class FaceLayoutModelTest(LensTestCase):
             self.assertEqual(len(messages), 1, messages)
             self.assertIn('to one only', messages[0])
 
-    def test_a_module_type_has_only_the_face_it_shows(self):
-        # A module shows one face, the one that looks out of its bay.
+    def test_a_module_types_back_holds_ports_but_no_bays(self):
+        # A front-to-back cassette has ports on its back; a module is only ever put in from the front.
+        RearPortTemplate.objects.create(module_type=self.module_type, name='{module}/R1', type='lc')
+        ModuleBayTemplate.objects.create(module_type=self.module_type, name='{module}/01', position='1')
+        FaceLayout(
+            module_type=self.module_type, face='rear', ports=[port('{module}/R1', kind='rear-ports')]
+        ).full_clean()
         with self.assertRaises(ValidationError):
-            FaceLayout(module_type=self.module_type, face='rear').full_clean()
-        FaceLayout(module_type=self.module_type, face='front').full_clean()
+            FaceLayout(
+                module_type=self.module_type, face='rear', ports=[port('{module}/01', kind='module-bays')]
+            ).full_clean()
 
     def test_a_name_with_no_template_is_refused(self):
         # A typo in a name would otherwise be stored and never place anything.
@@ -428,8 +462,42 @@ class PortLayoutTabTest(ViewTestCase):
         # Named as the templates are, token and all: one layout serves the module in any bay.
         self.assertEqual(config['templates']['interfaces'], ['Ethernet{module}/1'])
         self.assertEqual(config['templates']['module-bays'], ['SFP {module}/1'])
-        self.assertEqual(config['faces'], ['front'])
+        self.assertEqual(config['faces'], ['front', 'rear'])
         self.assertEqual(config['owner'], {'field': 'module_type', 'id': module_type.pk})
+
+    def test_a_module_type_is_drawn_over_its_image_attachments(self):
+        # NetBox gives a module type no image field, so its pictures are image attachments.
+        module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='LC-36')
+        InterfaceTemplate.objects.create(module_type=module_type, name='Ethernet{module}/1', type='10gbase-x-sfpp')
+        object_type = ContentType.objects.get_for_model(ModuleType)
+        ImageAttachment.objects.bulk_create(
+            [
+                ImageAttachment(
+                    object_type=object_type,
+                    object_id=module_type.pk,
+                    name='LC rear',
+                    image='image-attachments/lc-rear.png',
+                    image_width=100,
+                    image_height=50,
+                ),
+                ImageAttachment(
+                    object_type=object_type,
+                    object_id=module_type.pk,
+                    name='LC front',
+                    image='image-attachments/lc-front.png',
+                    image_width=160,
+                    image_height=16,
+                ),
+            ]
+        )
+        url = reverse('dcim:moduletype_lens_faces', args=[module_type.pk])
+        config = self.client.get(url).context['faceplate_config']
+        self.assertTrue(config['images']['front'].endswith('image-attachments/lc-front.png'))
+        self.assertTrue(config['images']['rear'].endswith('image-attachments/lc-rear.png'))
+        # Drawn at the proportions of its front image, unless the reader picks others.
+        self.assertAlmostEqual(config['face']['width'] / config['face']['height'], 10.0)
+        config = self.client.get(f'{url}?aspect=4').context['faceplate_config']
+        self.assertAlmostEqual(config['face']['width'] / config['face']['height'], 4.0)
 
     def test_the_device_types_bays_can_be_placed(self):
         ModuleBayTemplate.objects.create(device_type=self.device.device_type, name='3', position='3')

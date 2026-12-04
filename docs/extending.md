@@ -304,23 +304,25 @@ The models also have the usual NetBox endpoints: `floors`, `rack-placements`, `f
 
 ## Place ports through the REST API
 
-`/api/plugins/spatial-lens/face-layouts/` holds where the ports and module bays of a device type sit on its front and its rear, and those of a module type on the face it shows out of its bay, one object per face: what the **Port layout** tab of a device type or a module type edits and the rack view reads. Filter by `device_type_id`, `module_type_id` and `face`.
+`/api/plugins/spatial-lens/face-layouts/` holds where the ports and module bays of a device type or a module type sit on its front and its rear, one object per face: what the **Port layout** tab of a device type or a module type edits and the rack view reads. Filter by `device_type_id`, `module_type_id` and `face`.
 
 | Field | Holds |
 |---|---|
 | `device_type` | The device type, by id when written; or |
 | `module_type` | the module type, by id when written. A layout belongs to one of the two. |
-| `face` | `front` or `rear`, as NetBox names the faces of a device; one object per face. A module type has one face, `front`: the one it shows out of its bay. |
+| `face` | `front` or `rear`, as NetBox names the faces of a device; one object per face. A module type's `front` is the face it shows out of its bay; its `rear`, for a cassette cabled at both ends, lies behind the bay on the other face of the device, and holds ports only. |
 | `ports` | A list of ports and bays, each `kind`, `name`, `x`, `y`, `w` and `h` |
 
-A port is named by `kind` and the `name` of its template, so one layout serves every device or module of the type; a module type's template names keep their `{module}` token, so its layout serves the module in any bay. The kinds are named as the sections of a devicetype-library definition: `interfaces`, `front-ports`, `rear-ports`, `console-ports`, `console-server-ports`, `power-ports`, `power-outlets`, and `module-bays` for the bays modules sit in. `x`, `y`, `w` and `h` are the rectangle in fractions of the face, from its top-left corner as the face is seen from its own side, so `x` runs from the left of the front seen from in front and from the left of the rear seen from behind. A device type's face is its image as the rack view draws it: stretched over a 19-inch faceplate, ears included, as tall as the device type's units. A rectangle must lie inside the face, and a port is placed once per face; a layout that breaks either rule is refused with a 400 that names every bad entry.
+A port is named by `kind` and the `name` of its template, so one layout serves every device or module of the type; a module type's template names keep their `{module}` token, so its layout serves the module in any bay. The kinds are named as the sections of a devicetype-library definition: `interfaces`, `front-ports`, `rear-ports`, `console-ports`, `console-server-ports`, `power-ports`, `power-outlets`, and `module-bays` for the bays modules sit in. `x`, `y`, `w` and `h` are the rectangle in fractions of the face, from its top-left corner as the face is seen from its own side, so `x` runs from the left of the front seen from in front and from the left of the rear seen from behind. A device type's face is its image as the rack view draws it: stretched over a 19-inch faceplate, ears included, as tall as the device type's units. A rectangle must lie inside the face, a port is placed once per face, and every name must be one of the type's templates (a device type's may also be a port its devices have); a layout that breaks a rule is refused with a 400 that names every bad entry.
 
 The rack view places a port in this order:
 
 1. The device type's own entry for the port's finished name, as the device has it (`3/01`), wins.
-2. A port on a module is placed by its module type's layout, scaled into the module's face: the rectangle of its bay on the face of the type the bay belongs to, and so on up through every module the bay sits in, to the device. A module lies on the face of its bay.
-3. A port on a module whose type does not place it shares the module's face with the module's other ports, side by side in name order. An SFP, with one port, takes the whole cage its bay gives it, and needs no layout of its own.
+2. A port on a module is placed by its module type's layout, scaled into the module's face: the rectangle of its bay on the face of the type the bay belongs to, and so on up through every module the bay sits in, to the device. A module's front lies on the face of its bay; its rear on the other face, behind the bay, at `1 - x - w` as that face is seen from behind.
+3. A port on a module whose type does not place it shares the module's face with the module's other ports, side by side in name order; a rear port shares the module's rear, since its cable runs to the back of the rack. An SFP, with one port, takes the whole cage its bay gives it, and needs no layout of its own.
 4. Any other port is spread across its face as before.
+
+NetBox gives a module type no image field. The Port layout tab draws it over its image attachments: one named for its rear (or back) on the rear, one named for its front, or else the first other, on the front, at that image's proportions.
 
 ```json
 POST /api/plugins/spatial-lens/face-layouts/

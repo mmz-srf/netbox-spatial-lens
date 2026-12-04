@@ -17,8 +17,10 @@ from django.urls import reverse
 from netbox.models import NetBoxModel
 
 from netbox_spatial_lens.faceplate.geometry import (
+    BAYS,
     KIND_NAMES,
     MAX_LISTED,
+    REAR,
     TEMPLATE_MODELS,
     Layouts,
     ModuleSlot,
@@ -61,7 +63,10 @@ class FaceLayout(NetBoxModel):
     face = models.CharField(
         max_length=10,
         choices=DeviceFaceChoices,
-        help_text='The face the ports are on. A module type has one, its front: the face it shows out of its bay.',
+        help_text=(
+            "The face the ports are on. A module type's front is the face it shows out of its bay, and its "
+            "rear lies behind the bay, on the device's other face."
+        ),
     )
     ports = models.JSONField(
         default=list,
@@ -101,9 +106,10 @@ class FaceLayout(NetBoxModel):
             raise ValidationError(
                 {field: 'A face layout belongs to a device type or to a module type, and to one only.'}
             )
-        if self.module_type_id and self.face != DeviceFaceChoices.FACE_FRONT:
-            raise ValidationError({'face': 'A module type has one face, its front: the face it shows out of its bay.'})
         validate_ports(self.ports)
+        if self.module_type_id and self.face == REAR and any(entry['kind'] == BAYS for entry in self.ports):
+            # A module is put into its bay from the front, so a module's back holds no bays.
+            raise ValidationError({'ports': "A module type's rear holds ports only; its module bays are on its front."})
         unknown = self.unknown_names()
         if unknown:
             shown = ', '.join(unknown[:MAX_LISTED]) + (
@@ -157,7 +163,7 @@ def layouts_for(device_type_ids: Iterable[int], module_type_ids: Iterable[int], 
         if device_type_id:
             layouts.device_types[(device_type_id, face)] = rects_of(ports or [])
         else:
-            layouts.module_types[module_type_id] = rects_of(ports or [])
+            layouts.module_types[(module_type_id, face)] = rects_of(ports or [])
     return layouts
 
 
