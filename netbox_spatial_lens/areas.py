@@ -14,11 +14,12 @@ from dcim.models import Location, Rack
 from django.urls import reverse
 
 from netbox_spatial_lens.colouring import NO_READING
-from netbox_spatial_lens.geometry import PlacedArea
+from netbox_spatial_lens.geometry import MAX_OUTLINE_CORNERS, PlacedArea
 from netbox_spatial_lens.models import Floor, LocationPlacement
 
 __all__ = (
     'build_areas',
+    'editor_config',
     'placeable_locations',
     'racks_under',
 )
@@ -147,7 +148,7 @@ def _area_facts(location, racks: list, floor_count: int) -> list[tuple[str, str]
     return facts
 
 
-def placeable_locations(floor, locations=None, placed=()):
+def placeable_locations(floor, locations=None):
     """
     The locations the editor offers to put on a floor: the next level down, not yet on it.
 
@@ -162,4 +163,18 @@ def placeable_locations(floor, locations=None, placed=()):
         offered = base.filter(site_id=floor.site_id, parent__isnull=True)
     else:
         return base.none()
-    return offered.exclude(pk__in=list(placed)).order_by('name')
+    # Every placement on the floor, those the reader may not see too: a location is placed once.
+    return offered.exclude(lens_placements__floor=floor).order_by('name')
+
+
+def editor_config(floor, user) -> dict:
+    """What the area editor's script is told: where to save, what it may do, and the outline rules."""
+    return {
+        'floorId': floor.pk,
+        'placementsUrl': reverse('plugins-api:netbox_spatial_lens-api:locationplacement-list'),
+        'canAdd': user.has_perm('netbox_spatial_lens.add_locationplacement'),
+        'canDelete': user.has_perm('netbox_spatial_lens.delete_locationplacement'),
+        'maxCorners': MAX_OUTLINE_CORNERS,
+        # A new area is a sixth of the floor's smaller side, at least a metre, and never wider than the floor.
+        'side': min(max(100, min(floor.width_cm, floor.depth_cm) / 6), floor.width_cm, floor.depth_cm),
+    }

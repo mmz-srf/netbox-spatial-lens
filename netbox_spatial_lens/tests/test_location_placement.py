@@ -2,6 +2,8 @@
 A location on a floor: which ones a plan may show, and what the drawing makes of them.
 """
 
+from decimal import Decimal
+
 from dcim.models import Location, Site
 from django.core.exceptions import ValidationError
 from django.db import connection
@@ -167,6 +169,29 @@ class AreaPagesTest(CampusTestCase):
         self.assertNotContains(response, f'data-lens-location="{self.building.pk}"')
         # A storey is not offered on the site plan: it goes on its building's section.
         self.assertNotContains(response, f'data-lens-location="{self.ground.pk}"')
+
+    def test_the_editor_does_not_offer_a_location_placed_out_of_the_readers_sight(self):
+        # Offered again, it would be refused on save: a location is placed once on a floor.
+        self.user.is_superuser = False
+        self.user.save()
+        for model in ('netbox_spatial_lens.floor', 'dcim.location', 'dcim.rack', 'dcim.device'):
+            grant(self.user, model)
+        grant(self.user, 'netbox_spatial_lens.rackplacement', actions=('view', 'change'))
+        grant(self.user, 'netbox_spatial_lens.locationplacement', actions=('view', 'change'), constraints={'pk': 0})
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.areal.pk]))
+        self.assertContains(response, f'data-lens-location="{self.other.pk}"')
+        self.assertNotContains(response, f'data-lens-location="{self.building.pk}"')
+
+    def test_the_editor_hands_the_outline_rules_to_its_script(self):
+        from netbox_spatial_lens.geometry import MAX_OUTLINE_CORNERS
+
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.areal.pk]))
+        self.assertEqual(response.context['areas_config']['maxCorners'], MAX_OUTLINE_CORNERS)
+
+    def test_a_new_area_fits_on_a_floor_narrower_than_a_metre(self):
+        closet = make_floor(self.site, name='Closet', width=Decimal('0.5'), depth=Decimal('0.4'))
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[closet.pk]))
+        self.assertLessEqual(response.context['areas_config']['side'], 40)
 
     def test_the_site_page_draws_the_areas_on_the_thumbnail(self):
         response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))

@@ -110,12 +110,13 @@
       editor.select(null);
     }
     drawHandles();
-    removeButton.disabled = !node || !removable(node);
+    refreshRemove();
     editor.refreshControls();
   }
 
-  function removable(node) {
-    return config.canDelete || pending.get(node.dataset.locationId) === INTENT.CREATE;
+  /* Remove is offered for an area the reader may delete, or one not saved yet. */
+  function refreshRemove() {
+    removeButton.disabled = !selected || !(config.canDelete || pending.get(selected.dataset.locationId) === INTENT.CREATE);
   }
 
   function record(id, edit) {
@@ -124,6 +125,7 @@
     else pending.delete(id);
     const node = nodes.get(id);
     if (node) node.classList.toggle('is-dirty', pending.has(id));
+    refreshRemove();
   }
 
   /* ----------------------------------------------------------------------
@@ -143,11 +145,10 @@
     editor.refreshControls();
   });
 
-  /* A new area is a rectangle a sixth of the floor's smaller side, centred where the plan was
-     clicked and kept on the floor. */
+  /* A new area is a square of the side the page gives, centred where the plan was clicked and kept on the floor. */
   function putDown(event) {
     const point = editor.toRoom(event);
-    const side = Math.max(100, Math.min(floorWidth, floorDepth) / 6);
+    const side = config.side;
     const x = Math.min(Math.max(editor.snap(point.x - side / 2), 0), floorWidth - side);
     const y = Math.min(Math.max(editor.snap(point.y - side / 2), 0), floorDepth - side);
     const id = placing.id;
@@ -279,6 +280,7 @@
       editor.checkpoint();
       corners.splice(Number(handle.dataset.corner), 1);
     } else if (under && under.closest('.lens-area') === selected) {
+      if (corners.length >= config.maxCorners) return;
       const point = editor.toRoom(event);
       editor.checkpoint();
       corners.splice(nearestEdge(corners, point) + 1, 0, [clampX(point.x), clampY(point.y)]);
@@ -370,6 +372,7 @@
       });
       if (selected && !selected.isConnected) select(null);
       else drawHandles();
+      refreshRemove();
     },
 
     pending: () => pending.size,
@@ -392,7 +395,8 @@
 
     position: function () {
       if (!selected) return '';
-      return `${selected.dataset.name} · ${cornersOf(selected).length} corners`;
+      const count = cornersOf(selected).length;
+      return `${selected.dataset.name} · ${count} corners${count >= config.maxCorners ? ', the most an outline takes' : ''}`;
     },
 
     save: save,

@@ -22,7 +22,7 @@ from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
 
 from netbox_spatial_lens import filtersets, forms, tables
-from netbox_spatial_lens.areas import build_areas, placeable_locations
+from netbox_spatial_lens.areas import build_areas, editor_config, placeable_locations
 from netbox_spatial_lens.buildings import group_floors
 from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
@@ -246,9 +246,8 @@ class FloorLayoutView(generic.ObjectView):
         return {
             'areas': areas,
             'can_change_areas': request.user.has_perm('netbox_spatial_lens.change_locationplacement'),
-            'can_add_areas': request.user.has_perm('netbox_spatial_lens.add_locationplacement'),
-            'can_delete_areas': request.user.has_perm('netbox_spatial_lens.delete_locationplacement'),
-            'placeable_locations': placeable_locations(instance, locations, placed=[a.location.pk for a in areas]),
+            'areas_config': editor_config(instance, request.user),
+            'placeable_locations': placeable_locations(instance, locations),
             'trail': location_trail(instance.location, user=request.user),
             'placed_racks': build_layout(instance, None, racks=racks, devices=devices),
             # What the editor may do besides moving a rack. The tab needs change; placing a rack

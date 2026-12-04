@@ -195,14 +195,7 @@ every write would come back 403. This renders the readable copy it reads instead
 <script src="{% lens_static 'netbox_spatial_lens/editor.js' %}" defer></script>
 <script src="{% lens_static 'netbox_spatial_lens/layers.js' %}" defer></script>
 {% if can_change_areas %}
-  <script type="application/json" id="lens-areas-config">
-    {
-      "floorId": {{ object.pk }},
-      "placementsUrl": "{% url 'plugins-api:netbox_spatial_lens-api:locationplacement-list' %}",
-      "canAdd": {{ can_add_areas|yesno:"true,false" }},
-      "canDelete": {{ can_delete_areas|yesno:"true,false" }}
-    }
-  </script>
+  {{ areas_config|json_script:'lens-areas-config' }}
   <script src="{% lens_static 'netbox_spatial_lens/areas.js' %}" defer></script>
 {% endif %}
 {% endblock %}
