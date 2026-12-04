@@ -414,25 +414,18 @@ class FloorLayer(NetBoxModel):
         return float(self.y) + float(self.height) / 2
 
 
-# A hundred storeys down and a hundred up hold any estate this is drawn for, and keep a slip such
-# as 1000 for 10 out.
+# Wide enough for any estate, narrow enough to refuse a slip such as 1000 for 10.
 LOWEST_STOREY = -100
 HIGHEST_STOREY = 100
 
 
 class StoreyLevel(NetBoxModel):
     """
-    Where one storey stands in its building: 0 for the ground floor, 1 for the storey above it,
-    -1 for the first basement, 0.5 for a storey between the ground floor and the first.
+    Where one storey stands in its building: 0 for the ground floor, -1 for the first basement.
 
-    NetBox files a storey as a location under its building and knows no order among them, so the
-    site page could list a building's storeys only by name, and no two estates name them alike.
-    This holds the one number that orders them, and nothing else.
-
-    A storey is a location directly under a top-level location, its building, or a top-level
-    location itself on a site that files its storeys with no building above them. `building` and
-    `site` are read from the location whenever the level is checked or saved, so the database
-    keeps each level once in a building, and once among the storeys at the top of a site.
+    NetBox knows no order among the storeys of a building, and no two estates name them alike.
+    `building` and `site` are copied from the location, so the database keeps each level once in a
+    building, and once among the storeys at the top of a site.
     """
 
     location = models.OneToOneField(
@@ -483,20 +476,18 @@ class StoreyLevel(NetBoxModel):
         return f'{self.location} at level {_level_text(self.level)}'
 
     def get_absolute_url(self) -> str:
-        # Where the level shows: the storeys of its building, from the top down.
         if self.building_id:
             return reverse('dcim:location_lens', args=[self.building_id])
         return reverse('dcim:site_lens', args=[self.site_id])
 
     def _read_place(self) -> None:
-        """Take the building and the site from the location, the two the uniqueness is kept over."""
         if self.location_id is None:
             return
         self.site_id = self.location.site_id
         self.building_id = self.location.parent_id
 
     def full_clean(self, *args, **kwargs) -> None:
-        # Read first: the field checks would otherwise find no site, and the constraints no building.
+        # Before the field checks, which would otherwise find no site.
         self._read_place()
         super().full_clean(*args, **kwargs)
 

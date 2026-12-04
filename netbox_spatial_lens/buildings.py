@@ -1,19 +1,12 @@
 """
 A site as buildings and storeys, read from its location tree.
 
-NetBox has no type on a location and no number on a storey. An estate is still usually filed
-the same way, site > building > storey > room, so that is how the tree is read: a root location
-is a building, the level under it a storey, and anything deeper a room on that storey. A floor is
-filed where it is bound: to the site, as a plan of the whole site; to a building, as a plan of
-the building, such as its section; and to a storey or a room, under that storey.
+NetBox has no type on a location, so the tree is read the way most estates file it: a root
+location is a building, the level under it a storey, anything deeper a room on that storey. A
+storey's place in its building is its `StoreyLevel`; one with no level comes last, by name, and a
+root location with a level is a storey of a site with no building above its storeys.
 
-Where a storey stands in its building comes from its `StoreyLevel`: 0 for the ground floor, -1
-for the first basement. Storeys are named differently on every estate, so no name is read as a
-level. A storey with no level is listed after the storeys that have one, by name, and a root
-location with a level is a storey of a site that has no building above its storeys.
-
-Nothing here touches the database: it is handed the floors, the locations and the levels the
-reader may see, so the rules test without one.
+Nothing here touches the database, so the rules test without one.
 """
 
 from collections.abc import Iterable, Mapping
@@ -41,12 +34,7 @@ class Storey:
 
 @dataclass
 class Building:
-    """
-    One building and its storeys, the top storey first.
-
-    `location` is None for the storeys of a site that files them with no building above them.
-    `plans` are the floors bound to the building itself: its site plan, its section.
-    """
+    """One building, its own plans (such as its section) and its storeys; `location` is None for no building."""
 
     location: object | None
     plans: list = field(default_factory=list)
@@ -55,13 +43,7 @@ class Building:
 
 @dataclass
 class SiteIndex:
-    """
-    The floors of a site, filed by building and storey.
-
-    `plans` are the floors bound to the site itself. `loose` are floors whose location, or a
-    location above it, the reader may not see, so nothing can name where they are, and they are
-    listed rather than dropped.
-    """
+    """The floors of a site: its own plans, its buildings, and `loose` floors no visible location can name."""
 
     plans: list = field(default_factory=list)
     buildings: list[Building] = field(default_factory=list)
@@ -69,9 +51,7 @@ class SiteIndex:
 
 
 def _chain(location, locations: Mapping[int, object]) -> list | None:
-    """
-    The location and its ancestors, the root first, or None when an ancestor is not in `locations`.
-    """
+    """The location and its ancestors, the root first, or None when an ancestor is not in `locations`."""
     chain = [location]
     while chain[0].parent_id is not None:
         parent = locations.get(chain[0].parent_id)
@@ -82,13 +62,7 @@ def _chain(location, locations: Mapping[int, object]) -> list | None:
 
 
 def group_floors(floors: Iterable, locations: Mapping[int, object], levels: Mapping[int, Decimal]) -> SiteIndex:
-    """
-    File each floor under the site, a building or a storey.
-
-    `locations` is every location of the site the reader may see, by id, each with its
-    `parent_id`. A floor's location must be among them for it to be filed. `levels` is the level
-    of each storey the reader may see, by the id of its location.
-    """
+    """File each floor under the site, a building or a storey; `locations` and `levels` are the reader's, by id."""
     index = SiteIndex()
     buildings: dict[int | None, Building] = {}
     storeys: dict[int, Storey] = {}

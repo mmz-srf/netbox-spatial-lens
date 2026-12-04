@@ -171,7 +171,6 @@ class FloorView(generic.ObjectView):
                 p.rack_facts.append(('Cabling', cabled[p.rack.pk]))
         stage = three_stage()
         return {
-            # The way up includes the floor's own location, so a storey's plan leads to the storey's index.
             'trail': location_trail(instance.location, user=request.user),
             'three_imports': stage.imports,
             'floor3d_config': {
@@ -223,7 +222,6 @@ class FloorLayoutView(generic.ObjectView):
         devices = Device.objects.restrict(request.user, 'view')
         can_change_layers = request.user.has_perm('netbox_spatial_lens.change_floorlayer')
         return {
-            # The way up includes the floor's own location, so a storey's plan leads to the storey's index.
             'trail': location_trail(instance.location, user=request.user),
             'placed_racks': build_layout(instance, None, racks=racks, devices=devices),
             # What the editor may do besides moving a rack. The tab needs change; placing a rack
@@ -295,27 +293,14 @@ class RackPlacementDeleteView(generic.ObjectDeleteView):
 
 
 def location_trail(location, user) -> list:
-    """
-    The way up from a location: it and every location above it, the building first.
-
-    Only what the reader may view, so the way up never names a location they could not open;
-    an empty list for no location.
-    """
+    """The location and every location above it that the reader may view, the building first."""
     if location is None:
         return []
     return list(location.get_ancestors(include_self=True).restrict(user, 'view').only('pk', 'name'))
 
 
 def _room(floor, placed, location=None) -> dict:
-    """
-    One floor as a card on the site and location pages: a thumbnail of its plan and its figures.
-
-    The same plan the floor page draws, so a half-empty hall looks half empty here too. A floor
-    with no racks still shows its background, which is all a plan of a site or of a building has.
-
-    `location` is the floor's location if the reader may view it, and None otherwise, so the card
-    names it only then.
-    """
+    """One floor as a card: its figures and a thumbnail of its plan; `location` only if the reader may view it."""
     view = floor_viewport(floor)
     step = int(view.step / 100)
     return {
@@ -333,14 +318,9 @@ def _room(floor, placed, location=None) -> dict:
 
 def lens_index(request, site, within=None) -> dict:
     """
-    The floors of a site, or of one location in it, filed by building and storey, as cards.
+    The floors of a site, or of the location `within` and those under it, filed by building and storey.
 
-    Read for every floor at once: the placements, the device counts, space and power are one
-    walk each over all of them, and the locations and the storey levels of the site one query
-    each, so a site of many buildings costs what a site of one does.
-
-    `within` is a location: only its floors and those of the locations under it, and only its
-    racks on no floor.
+    Every query reads all the floors at once, so a site of many buildings costs what a site of one does.
     """
     floors = Floor.in_site(site, Floor.objects.restrict(request.user, 'view'))
     racks = Rack.objects.restrict(request.user, 'view').filter(site=site)
@@ -353,8 +333,7 @@ def lens_index(request, site, within=None) -> dict:
             Prefetch('layers', queryset=FloorLayer.objects.restrict(request.user, 'view').filter(enabled=True))
         )
     )
-    # Only what the reader may see is named: a building they may not view files its floors as
-    # loose rather than putting its name in a heading.
+    # A building the reader may not view files its floors as loose, so no heading names it.
     locations = {
         location.pk: location
         for location in Location.objects.restrict(request.user, 'view')
@@ -384,6 +363,8 @@ def lens_index(request, site, within=None) -> dict:
             storey.floors = [rooms[floor.pk] for floor in storey.floors]
     return {
         'index': index,
+        'index_site': site,
+        'index_location': within,
         'room_count': len(rooms),
         'colouring': colouring,
         'colourings': registry.all(Level.RACKS),
@@ -414,15 +395,10 @@ class SiteLensView(generic.ObjectView):
 
 @register_model_view(Location, 'lens', path='spatial-lens')
 class LocationLensView(generic.ObjectView):
-    """
-    The floors in one location of a site: a building and its storeys, or one storey and its rooms.
-
-    The levels between the site and a floor, read from the location tree. The way up names every
-    location above this one, so a storey leads back to its building and a building to its site.
-    """
+    """The floors in a building, a storey or a room, filed like the site's own page."""
 
     queryset = Location.objects.select_related('site')
-    template_name = 'netbox_spatial_lens/location.html'
+    template_name = 'netbox_spatial_lens/site.html'
     # No badge: NetBox hands a badge no request, so it could only count floors the reader may not view.
     tab = ViewTab(label='Spatial Lens', permission='dcim.view_location')
 

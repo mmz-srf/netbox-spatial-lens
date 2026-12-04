@@ -16,8 +16,8 @@
 {% endblock %}
 
 {% comment %}
-The way up, where NetBox puts it: the map, the site this floor is in, then the building, the
-storey and the location the floor is bound to. The floor is the page's title, so it is not said again.
+The way up, where NetBox puts it: the map, then the site and the locations this floor is in. The floor is the
+page's title, so it is not said again here.
 {% endcomment %}
 {% block breadcrumbs %}
   <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_spatial_lens:world' %}">World map</a></li>

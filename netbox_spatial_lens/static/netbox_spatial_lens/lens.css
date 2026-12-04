@@ -1659,10 +1659,9 @@ a.lens-card__action:hover {
   min-width: 0;
 }
 
-/* The site and location pages file their floors by building and storey. A building is a heading
-   over its storeys, each storey a smaller one over its floors, so a site of nine buildings and
-   fifty storeys reads as a contents page rather than as one long grid. */
-.lens-index__heading {
+/* A building heads its storeys, so a site of nine buildings reads as a contents page, not one long grid. */
+.lens-index__heading,
+.lens-index__storey {
   display: flex;
   align-items: center;
   gap: .375rem;
@@ -1672,13 +1671,9 @@ a.lens-card__action:hover {
 }
 
 .lens-index__storey {
-  display: flex;
-  align-items: center;
-  gap: .375rem;
   margin: .75rem 0 .5rem;
   padding-left: .25rem;
   font-size: .9375rem;
-  font-weight: 600;
   color: var(--lens-muted);
 }
 

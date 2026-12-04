@@ -1,6 +1,5 @@
 """
-Removing a background image from storage when nothing refers to it any more, and keeping each
-storey level in the building it was given in.
+Removing a background image from storage when nothing refers to it any more.
 
 Django leaves a stored file behind when its row goes, so without this every deleted layer, every
 deleted floor and every replaced image grows the media directory for good.
@@ -50,13 +49,7 @@ def delete_replaced_layer_file(sender, instance: FloorLayer, **kwargs) -> None:
 
 @receiver(pre_save, sender=Location)
 def keep_storey_levels_in_their_building(sender, instance: Location, raw: bool = False, **kwargs) -> None:
-    """
-    Refuse to move a location that would carry a storey level out of the building it was given in.
-
-    A level is kept once in a building, so a storey moved to another building could land on a
-    level taken there. Refusing the move keeps the rule without re-checking it in NetBox's own
-    forms; whoever moves the location deletes its levels first, and gives them again after.
-    """
+    """Refuse to move a location that would carry a storey level into a building where it may be taken."""
     if raw or instance.pk is None:
         return
     moved = Q(location=instance) & (~Q(building_id=instance.parent_id) | ~Q(site_id=instance.site_id))
