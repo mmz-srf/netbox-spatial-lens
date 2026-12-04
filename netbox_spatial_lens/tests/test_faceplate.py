@@ -332,7 +332,7 @@ class ModuleSceneTest(LensTestCase):
 
 class FaceLayoutModelTest(LensTestCase):
     def setUp(self):
-        self.device = make_device(self.site, make_rack(self.site), 'srv', self.role, self.manufacturer)
+        self.device = make_device(self.site, make_rack(self.site), 'srv', self.role, self.manufacturer, interfaces=1)
         self.module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='LC')
 
     def test_clean_refuses_a_bad_rectangle(self):
@@ -344,14 +344,43 @@ class FaceLayoutModelTest(LensTestCase):
         both = FaceLayout(device_type=self.device.device_type, module_type=self.module_type, face='front')
         neither = FaceLayout(face='front')
         for layout in (both, neither):
-            with self.subTest(layout=layout.device_type_id), self.assertRaises(ValidationError):
+            with self.subTest(layout=layout.device_type_id), self.assertRaises(ValidationError) as refused:
                 layout.full_clean()
+            # One clear message, not the database's own words for the constraint beside it.
+            messages = [m for ms in refused.exception.message_dict.values() for m in ms]
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn('to one only', messages[0])
 
     def test_a_module_type_has_only_the_face_it_shows(self):
         # A module shows one face, the one that looks out of its bay.
         with self.assertRaises(ValidationError):
             FaceLayout(module_type=self.module_type, face='rear').full_clean()
         FaceLayout(module_type=self.module_type, face='front').full_clean()
+
+    def test_a_name_with_no_template_is_refused(self):
+        # A typo in a name would otherwise be stored and never place anything.
+        InterfaceTemplate.objects.create(module_type=self.module_type, name='Ethernet{module}/1', type='10gbase-x-sfpp')
+        ModuleBayTemplate.objects.create(module_type=self.module_type, name='{module}/01', position='1')
+        layout = FaceLayout(
+            module_type=self.module_type,
+            face='front',
+            ports=[
+                port('Ethernet{module}/1'),
+                port('{module}/01', kind='module-bays'),
+                port('{module}/99', kind='module-bays'),
+            ],
+        )
+        with self.assertRaises(ValidationError) as refused:
+            layout.full_clean()
+        (message,) = refused.exception.message_dict['ports']
+        self.assertIn('{module}/99', message)
+        self.assertNotIn('{module}/01', message)
+
+    def test_a_device_type_may_name_a_port_its_devices_have(self):
+        # The finished name of a port on a module, as a device of the type has it, wins over the module's layout.
+        FaceLayout(device_type=self.device.device_type, face='front', ports=[port('eth0')]).full_clean()
+        with self.assertRaises(ValidationError):
+            FaceLayout(device_type=self.device.device_type, face='front', ports=[port('eth9')]).full_clean()
 
 
 class PortLayoutTabTest(ViewTestCase):
@@ -409,6 +438,7 @@ class PortLayoutTabTest(ViewTestCase):
 
     def test_the_api_stores_a_module_type_layout(self):
         module_type = ModuleType.objects.create(manufacturer=self.manufacturer, model='LC-8')
+        InterfaceTemplate.objects.create(module_type=module_type, name='Ethernet{module}/1', type='10gbase-x-sfpp')
         response = self.client.post(
             reverse('plugins-api:netbox_spatial_lens-api:facelayout-list'),
             data=json.dumps({'module_type': module_type.pk, 'face': 'front', 'ports': [port('Ethernet{module}/1')]}),

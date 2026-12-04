@@ -9,13 +9,23 @@ one change in the change log rather than forty-eight.
 from collections.abc import Iterable
 
 from dcim.choices import DeviceFaceChoices
+from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.urls import reverse
 from netbox.models import NetBoxModel
 
-from netbox_spatial_lens.faceplate.geometry import KIND_NAMES, Layouts, ModuleSlot, rects_of, validate_ports
+from netbox_spatial_lens.faceplate.geometry import (
+    KIND_NAMES,
+    MAX_LISTED,
+    TEMPLATE_MODELS,
+    Layouts,
+    ModuleSlot,
+    rects_of,
+    validate_ports,
+)
+from netbox_spatial_lens.geometry import natural_key
 
 __all__ = (
     'FaceLayout',
@@ -86,10 +96,47 @@ class FaceLayout(NetBoxModel):
     def clean(self) -> None:
         super().clean()
         if bool(self.device_type_id) == bool(self.module_type_id):
-            raise ValidationError('A face layout belongs to a device type or to a module type, and to one only.')
+            # On a field, so Django does not check the constraints on it again in the database's words.
+            field = 'module_type' if self.device_type_id else 'device_type'
+            raise ValidationError(
+                {field: 'A face layout belongs to a device type or to a module type, and to one only.'}
+            )
         if self.module_type_id and self.face != DeviceFaceChoices.FACE_FRONT:
             raise ValidationError({'face': 'A module type has one face, its front: the face it shows out of its bay.'})
         validate_ports(self.ports)
+        unknown = self.unknown_names()
+        if unknown:
+            shown = ', '.join(unknown[:MAX_LISTED]) + (
+                f' and {len(unknown) - MAX_LISTED} more' if len(unknown) > MAX_LISTED else ''
+            )
+            where = 'the module type' if self.module_type_id else 'the device type, nor a port of a device of it'
+            raise ValidationError({'ports': f'These names match no template of {where}: {shown}.'})
+
+    def unknown_names(self) -> list[str]:
+        """
+        The entries naming no template of the type, as `name (kind)`, at most two queries per kind.
+
+        A device type's entry may also name a port its devices have, as a module port's finished
+        name, which is how it wins over the module's own layout.
+        """
+        owner = (
+            ('module_type_id', self.module_type_id) if self.module_type_id else ('device_type_id', self.device_type_id)
+        )
+        names_by_kind: dict[str, set[str]] = {}
+        for entry in self.ports:
+            names_by_kind.setdefault(entry['kind'], set()).add(entry['name'])
+        unknown = []
+        for kind, names in names_by_kind.items():
+            template = apps.get_model('dcim', TEMPLATE_MODELS[kind])
+            missing = names - set(
+                template.objects.filter(**{owner[0]: owner[1]}, name__in=names).values_list('name', flat=True)
+            )
+            if missing and self.device_type_id:
+                component = apps.get_model('dcim', TEMPLATE_MODELS[kind].removesuffix('template'))
+                found = component.objects.filter(device__device_type_id=self.device_type_id, name__in=missing)
+                missing -= set(found.values_list('name', flat=True))
+            unknown += [f'{name} ({kind})' for name in sorted(missing, key=natural_key)]
+        return unknown
 
 
 def layouts_for(device_type_ids: Iterable[int], module_type_ids: Iterable[int], queryset) -> Layouts:
