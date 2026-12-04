@@ -363,10 +363,28 @@ class BuildingIndexTest(ViewTestCase):
         return reverse('dcim:location_lens', args=[location.pk])
 
     def test_the_site_plans_come_first_and_the_storeys_from_the_top_down(self):
-        content = self.client.get(reverse('dcim:site_lens', args=[self.site.pk])).content.decode()
+        from core.models import ObjectType
+        from dcim.models import Location
+        from extras.models import CustomField
+
+        storey = CustomField.objects.create(name='storey', type='decimal')
+        storey.object_types.set([ObjectType.objects.get_for_model(Location)])
+        # A mezzanine whose name sorts last, so only its level can put it between the two.
+        mezzanine = Location.objects.create(
+            site=self.site, name='ZW', slug='zw', parent=self.building, custom_field_data={'storey': 0.5}
+        )
+        bind(make_floor(self.site, name='Mezzanine hall'), mezzanine)
+        for location, level in ((self.ground, 0), (self.upper, 1)):
+            location.custom_field_data['storey'] = level
+            location.save()
+        config = copy.deepcopy(settings.PLUGINS_CONFIG)
+        config['netbox_spatial_lens']['storey_custom_field'] = 'storey'
+        with override_settings(PLUGINS_CONFIG=config):
+            content = self.client.get(reverse('dcim:site_lens', args=[self.site.pk])).content.decode()
         self.assertLess(content.index('Areal plan'), content.index('Technik Center'))
         self.assertLess(content.index('Technik Center'), content.index('Upper hall'))
-        self.assertLess(content.index('Upper hall'), content.index('Ground hall'))
+        self.assertLess(content.index('Upper hall'), content.index('Mezzanine hall'))
+        self.assertLess(content.index('Mezzanine hall'), content.index('Ground hall'))
 
     def test_a_building_has_a_tab_with_its_own_floors(self):
         response = self.client.get(self._location_url(self.building))

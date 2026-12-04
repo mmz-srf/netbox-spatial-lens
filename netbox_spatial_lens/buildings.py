@@ -7,17 +7,16 @@ is a building, the level under it a storey, and anything deeper a room on that s
 filed where it is bound: to the site, as a plan of the whole site; to a building, as a plan of
 the building, such as its section; and to a storey or a room, under that storey.
 
-Where a storey stands in its building comes from its name, because that is all there is to go
-on: "1.UG", "EG" and "14.OG", "N-1" and "N08", "P-1" and "PT". A name that says nothing, such as
-"ZW" or "Unknown Floor", has no level and is listed after the storeys that have one. The
-`storey_custom_field` setting names a number field on the location that wins over the name, for
-the storeys whose names cannot be read.
+Where a storey stands in its building comes from a number custom field on the location, which
+the `storey_custom_field` setting names: 0 for the ground floor, -1 for the first basement.
+Storeys are named differently on every estate, so no name is read as a level. A storey with no
+level is listed after the storeys that have one, by name, and a root location with a level is a
+storey of a site that has no building above its storeys.
 
 Nothing here touches the database: it is handed the floors and the locations the reader may see,
 so the rules test without one.
 """
 
-import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
@@ -26,7 +25,6 @@ from netbox.plugins import get_plugin_config
 from netbox_spatial_lens.geometry import natural_key
 
 __all__ = (
-    'TOP_STOREY',
     'Building',
     'SiteIndex',
     'Storey',
@@ -34,54 +32,18 @@ __all__ = (
     'storey_level',
 )
 
-# Where a roof storey sorts: above any storey with a number, whatever the building's height.
-TOP_STOREY = 999.0
 
-# Each rule is a pattern matched at the start of the name, case-folded, and what it makes of the
-# match. The first that matches wins, so the numbered forms come before the bare words they start
-# with: "1.UG" before "UG".
-_RULES = (
-    # German: 1.OG, 1. OG, 14.OG; 1.UG; and the bare words.
-    (r'(\d+)\s*\.?\s*og\b', lambda m: float(m[1])),
-    (r'(\d+)\s*\.?\s*ug\b', lambda m: -float(m[1])),
-    (r'(eg|erdgeschoss|pt|ground|g)\b', lambda m: 0.0),
-    (r'(og|obergeschoss)\b', lambda m: 1.0),
-    (r'(ug|untergeschoss)\b', lambda m: -1.0),
-    (r'(dg|dachgeschoss)\b', lambda m: TOP_STOREY),
-    # French: the two halves of a split ground floor, then the ground floor, 1er, 2ème, 3e.
-    (r'rez-de-chauss[ée]e\s+inf', lambda m: -0.25),
-    (r'rez-de-chauss[ée]e\s+sup', lambda m: 0.25),
-    (r'rez\b', lambda m: 0.0),
-    (r'(\d+)\s*(?:er|ère|ere|ème|eme|e)\b', lambda m: float(m[1])),
-    # Numbered levels: N-1 and N08 (niveau), P-1 and P1.5 (piano), Floor 2, Level 3, L2.
-    (r'(?:n|niveau|p|piano|floor|level|l|etage|étage)\s*(-?\d+(?:\.\d+)?)$', lambda m: float(m[1])),
-    # A bare number.
-    (r'(-?\d+)$', lambda m: float(m[1])),
-)
-_COMPILED = tuple((re.compile(pattern, re.IGNORECASE), level) for pattern, level in _RULES)
-
-
-def storey_level(name: str) -> float | None:
+def storey_level(location) -> float | None:
     """
-    The level a storey's name gives it, 0 for the ground floor, or None when the name says none.
-    """
-    text = (name or '').strip().casefold()
-    for pattern, level in _COMPILED:
-        if match := pattern.match(text):
-            return level(match)
-    return None
-
-
-def _level_of(location) -> float | None:
-    """
-    The level of a storey: the custom field the settings name, if it holds a number, else the name.
+    The level the custom field named by `storey_custom_field` gives a location, or None.
     """
     field_name = get_plugin_config('netbox_spatial_lens', 'storey_custom_field')
-    if field_name:
-        value = (getattr(location, 'custom_field_data', None) or {}).get(field_name)
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return float(value)
-    return storey_level(location.name)
+    if not field_name:
+        return None
+    value = (getattr(location, 'custom_field_data', None) or {}).get(field_name)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
 
 
 @dataclass
@@ -154,7 +116,7 @@ def group_floors(floors: Iterable, locations: Mapping[int, object]) -> SiteIndex
 
     def storey_of(building: Building, location) -> Storey:
         if location.pk not in storeys:
-            storeys[location.pk] = Storey(location=location, level=_level_of(location))
+            storeys[location.pk] = Storey(location=location, level=storey_level(location))
             building.storeys.append(storeys[location.pk])
         return storeys[location.pk]
 
@@ -169,7 +131,7 @@ def group_floors(floors: Iterable, locations: Mapping[int, object]) -> SiteIndex
             continue
         root = chain[0]
         # A site that files its storeys at the top, with no building above them.
-        if storey_level(root.name) is not None:
+        if storey_level(root) is not None:
             storey_of(building_of(None), root).floors.append(floor)
         elif len(chain) == 1:
             building_of(root).plans.append(floor)

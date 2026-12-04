@@ -1,81 +1,47 @@
 """
 A site as buildings and storeys, read from its location tree.
 
-NetBox has no type on a location and no number on a storey, so both are read: a root location
-is a building, the level under it a storey, and the storey's place in the building comes from
-its name. Tested on stand-in objects, because none of it touches the database.
+NetBox has no type on a location and no number on a storey: a root location is read as a
+building, the level under it as a storey, and a storey's place in its building comes from the
+custom field the `storey_custom_field` setting names. Tested on stand-in objects, because none of
+it touches the database.
 """
 
 from types import SimpleNamespace
 
 from django.test import SimpleTestCase, override_settings
 
-from netbox_spatial_lens.buildings import TOP_STOREY, group_floors, storey_level
+from netbox_spatial_lens.buildings import group_floors, storey_level
+
+# The setting of an estate that numbers its storeys in a custom field named "storey".
+WITH_STOREY_FIELD = override_settings(PLUGINS_CONFIG={'netbox_spatial_lens': {'storey_custom_field': 'storey'}})
+WITHOUT_STOREY_FIELD = override_settings(PLUGINS_CONFIG={'netbox_spatial_lens': {'storey_custom_field': None}})
 
 
 class StoreyLevelTest(SimpleTestCase):
-    """The names found on real estates, in German, French and Italian, and what each one means."""
+    """The level of a storey is the number in its custom field, and nothing else."""
 
-    def assertLevels(self, expected: dict) -> None:
-        for name, level in expected.items():
+    @WITH_STOREY_FIELD
+    def test_the_custom_field_gives_the_level(self):
+        self.assertEqual(storey_level(location(1, 'Halle', storey=2)), 2.0)
+        self.assertEqual(storey_level(location(2, 'Mezzanine', storey=0.5)), 0.5)
+
+    @WITH_STOREY_FIELD
+    def test_a_name_gives_no_level(self):
+        # Storeys are named differently on every estate, so the plugin reads no name as a level.
+        for name in ('EG', '1.OG', '1.UG', 'DG', 'N-1', 'P1', 'rez-de-chaussée', 'Floor 2', '18'):
             with self.subTest(name=name):
-                self.assertEqual(storey_level(name), level)
+                self.assertIsNone(storey_level(location(1, name)))
 
-    def test_german_storeys(self):
-        self.assertLevels(
-            {
-                'EG': 0,
-                'EG (00)': 0,
-                'EG?': 0,
-                '1.OG': 1,
-                '14.OG': 14,
-                '3.OG Ost': 3,
-                '6.OG (Dachgeschoss)': 6,
-                '1. OG': 1,
-                'OG': 1,
-                '1.UG': -1,
-                '1.UG/Z-A': -1,
-                '6.UG': -6,
-                'UG': -1,
-            }
-        )
+    @WITH_STOREY_FIELD
+    def test_a_value_that_is_not_a_number_gives_no_level(self):
+        for value in ('1', True, None):
+            with self.subTest(value=value):
+                self.assertIsNone(storey_level(location(1, 'EG', storey=value)))
 
-    def test_the_roof_storey_is_above_every_numbered_one(self):
-        self.assertEqual(storey_level('DG'), TOP_STOREY)
-        self.assertGreater(storey_level('DG'), storey_level('14.OG'))
-
-    def test_french_storeys(self):
-        self.assertLevels(
-            {
-                'rez-de-chaussée': 0,
-                '1er': 1,
-                '2ème': 2,
-                '3e': 3,
-                'N-1': -1,
-                'N00': 0,
-                'N08': 8,
-            }
-        )
-
-    def test_the_lower_ground_floor_is_below_the_upper_one(self):
-        lower = storey_level('rez-de-chaussée inférieur')
-        upper = storey_level('rez-de-chaussée supérieur')
-        self.assertLess(lower, 0)
-        self.assertGreater(upper, 0)
-        self.assertLess(upper, storey_level('1er'))
-
-    def test_italian_storeys(self):
-        self.assertLevels({'PT': 0, 'P-1': -1, 'P-2': -2, 'P1': 1, 'P1.5': 1.5, 'P6': 6})
-
-    def test_english_storeys(self):
-        self.assertLevels({'Floor 2': 2, 'Level 3': 3, 'Ground': 0, '18': 18})
-
-    def test_a_name_that_says_no_storey_has_no_level(self):
-        # An intermediate storey could be anywhere, and the rest are not storeys at all: guessing
-        # would put them in the wrong place, which is worse than putting them last.
-        for name in ('ZW', 'ZG', 'Unknown Floor', 'Kommentatorentribüne', 'Sektor 4 / oberste Reihe', 'Technik Center'):
-            with self.subTest(name=name):
-                self.assertIsNone(storey_level(name))
+    @WITHOUT_STOREY_FIELD
+    def test_without_the_setting_no_field_is_read(self):
+        self.assertIsNone(storey_level(location(1, 'EG', storey=0)))
 
 
 def location(pk, name, parent=None, **custom_fields):
@@ -92,12 +58,13 @@ def floor(pk, name, site=None, location=None):
     )
 
 
+@WITH_STOREY_FIELD
 class GroupFloorsTest(SimpleTestCase):
     def setUp(self):
         self.tc = location(1, 'Technik Center')
-        self.ug = location(2, '1.UG', self.tc)
-        self.eg = location(3, 'EG', self.tc)
-        self.og = location(4, '1.OG', self.tc)
+        self.ug = location(2, '1.UG', self.tc, storey=-1)
+        self.eg = location(3, 'EG', self.tc, storey=0)
+        self.og = location(4, '1.OG', self.tc, storey=1)
         self.zw = location(5, 'ZW', self.tc)
         self.room = location(6, 'TCU1/223 (MDC-TC)', self.ug)
         self.hall = location(7, 'Hauptgebäude')
@@ -127,6 +94,16 @@ class GroupFloorsTest(SimpleTestCase):
         (building,) = group_floors(floors, self.locations).buildings
         self.assertEqual([storey.location.name for storey in building.storeys], ['1.OG', 'EG', '1.UG', 'ZW'])
 
+    @WITHOUT_STOREY_FIELD
+    def test_with_no_levels_the_storeys_are_listed_by_name(self):
+        floors = [
+            floor(24, 'UG', location=self.ug),
+            floor(25, 'ZW', location=self.zw),
+            floor(26, 'EG', location=self.eg),
+        ]
+        (building,) = group_floors(floors, self.locations).buildings
+        self.assertEqual([storey.location.name for storey in building.storeys], ['1.UG', 'EG', 'ZW'])
+
     def test_a_room_is_listed_under_its_storey(self):
         mdc = floor(30, 'MDC', location=self.room)
         (building,) = group_floors([mdc], self.locations).buildings
@@ -139,13 +116,19 @@ class GroupFloorsTest(SimpleTestCase):
         names = [building.location.name for building in group_floors(floors, self.locations).buildings]
         self.assertEqual(names, ['Hauptgebäude', 'Technik Center'])
 
-    def test_a_root_location_named_as_a_storey_is_a_storey_of_no_building(self):
+    def test_a_root_location_with_a_level_is_a_storey_of_no_building(self):
         # A small site whose locations are its storeys, with no building above them.
-        eg = location(50, 'EG')
-        index = group_floors([floor(51, 'Ground floor', location=eg)], {50: eg})
+        hall = location(50, 'Hall', storey=0)
+        index = group_floors([floor(51, 'Ground floor', location=hall)], {50: hall})
         (building,) = index.buildings
         self.assertIsNone(building.location)
-        self.assertIs(building.storeys[0].location, eg)
+        self.assertIs(building.storeys[0].location, hall)
+
+    def test_a_root_location_named_as_a_storey_is_still_a_building(self):
+        eg = location(52, 'EG')
+        index = group_floors([floor(53, 'Ground floor', location=eg)], {52: eg})
+        (building,) = index.buildings
+        self.assertIs(building.location, eg)
 
     def test_a_floor_whose_building_the_reader_may_not_see_is_still_listed(self):
         # The building is missing from the locations the reader may view, so nothing can name it,
@@ -165,8 +148,7 @@ class GroupFloorsTest(SimpleTestCase):
         self.assertEqual(index.loose, [plan])
         self.assertEqual(index.buildings, [])
 
-    @override_settings(PLUGINS_CONFIG={'netbox_spatial_lens': {'storey_custom_field': 'storey'}})
-    def test_a_custom_field_puts_a_storey_where_its_name_cannot(self):
+    def test_a_level_between_two_storeys_puts_the_storey_between_them(self):
         mezzanine = location(70, 'ZW', self.tc, storey=0.5)
         locations = {**self.locations, 70: mezzanine}
         floors = [
