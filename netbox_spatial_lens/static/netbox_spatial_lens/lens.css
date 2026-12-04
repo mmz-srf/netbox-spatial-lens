@@ -630,10 +630,13 @@ a.lens-card__action:hover {
   min-width: 0;
 }
 
+/* A narrow module drawn the card's width would be thousands of pixels tall; capped at the window,
+ * it shrinks inside the box instead, and the editor maps the pointer through the drawing. */
 .lens-faceplate__stage svg {
   display: block;
   width: 100%;
   height: auto;
+  max-height: 75vh;
   border: 1px solid var(--lens-border);
   border-radius: .25rem;
   touch-action: none;
