@@ -49,9 +49,6 @@ urlpatterns = (
         name='locationplacement_bulk_import',
     ),
     path(
-        'location-placements/edit/', views.LocationPlacementBulkEditView.as_view(), name='locationplacement_bulk_edit'
-    ),
-    path(
         'location-placements/delete/',
         views.LocationPlacementBulkDeleteView.as_view(),
         name='locationplacement_bulk_delete',

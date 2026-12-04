@@ -73,7 +73,6 @@ __all__ = (
     'FloorView',
     'LocationLensView',
     'LocationPlacementBulkDeleteView',
-    'LocationPlacementBulkEditView',
     'LocationPlacementBulkImportView',
     'LocationPlacementDeleteView',
     'LocationPlacementEditView',
@@ -783,6 +782,8 @@ class FloorLayerBulkDeleteView(generic.BulkDeleteView):
 
 class LocationPlacementListView(generic.ObjectListView):
     queryset = LocationPlacement.objects.select_related('floor', 'location', 'location__site')
+    # No bulk edit: an outline describes one location, so none is worth setting across several.
+    actions = (AddObject, BulkImport, BulkExport, BulkDelete)
     table = tables.LocationPlacementTable
     filterset = filtersets.LocationPlacementFilterSet
     filterset_form = forms.LocationPlacementFilterForm
@@ -802,13 +803,6 @@ class LocationPlacementDeleteView(generic.ObjectDeleteView):
 class LocationPlacementBulkImportView(generic.BulkImportView):
     queryset = LocationPlacement.objects.all()
     model_form = forms.LocationPlacementImportForm
-
-
-class LocationPlacementBulkEditView(generic.BulkEditView):
-    queryset = LocationPlacement.objects.select_related('floor', 'location')
-    filterset = filtersets.LocationPlacementFilterSet
-    table = tables.LocationPlacementTable
-    form = forms.LocationPlacementBulkEditForm
 
 
 class LocationPlacementBulkDeleteView(generic.BulkDeleteView):

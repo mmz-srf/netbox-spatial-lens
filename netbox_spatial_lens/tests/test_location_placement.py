@@ -217,6 +217,12 @@ class AreaPagesTest(CampusTestCase):
         node = next(n for n in response.context['world'].nodes if n.object_id == self.site.pk)
         self.assertNotEqual(node.url, self.areal.get_absolute_url())
 
+    def test_the_list_offers_no_bulk_edit(self):
+        # An outline describes one location, so none is worth setting across several.
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:locationplacement_list'))
+        self.assertContains(response, 'location-placements/delete/')
+        self.assertNotContains(response, 'location-placements/edit/')
+
     def test_an_area_is_written_through_the_api(self):
         url = reverse('plugins-api:netbox_spatial_lens-api:locationplacement-list')
         response = self.client.post(

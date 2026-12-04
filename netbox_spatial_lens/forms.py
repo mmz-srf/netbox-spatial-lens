@@ -28,7 +28,6 @@ __all__ = (
     'FloorLayerFilterForm',
     'FloorLayerForm',
     'FloorLayerImportForm',
-    'LocationPlacementBulkEditForm',
     'LocationPlacementFilterForm',
     'LocationPlacementForm',
     'LocationPlacementImportForm',
@@ -328,12 +327,6 @@ class LocationPlacementFilterForm(NetBoxModelFilterSetForm):
         query_params={'site_id': '$site_id'},
     )
     tag = TagFilterField(model)
-
-
-class LocationPlacementBulkEditForm(NetBoxModelBulkEditForm):
-    """Only the tags: an outline describes one location, so none is worth setting across several."""
-
-    model = LocationPlacement
 
 
 class StoreyLevelForm(NetBoxModelForm):
