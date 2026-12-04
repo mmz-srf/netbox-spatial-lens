@@ -423,11 +423,8 @@ class LocationLensView(generic.ObjectView):
 
     queryset = Location.objects.select_related('site')
     template_name = 'netbox_spatial_lens/location.html'
-    tab = ViewTab(
-        label='Spatial Lens',
-        permission='dcim.view_location',
-        badge=lambda location: Floor.objects.filter(location__in=location.get_descendants(include_self=True)).count(),
-    )
+    # No badge: NetBox hands a badge no request, so it could only count floors the reader may not view.
+    tab = ViewTab(label='Spatial Lens', permission='dcim.view_location')
 
     def get_extra_context(self, request, instance):
         return {

@@ -400,6 +400,16 @@ class BuildingIndexTest(ViewTestCase):
         self.assertContains(response, 'Ground hall')
         self.assertNotContains(response, 'Areal plan')
 
+    def test_the_location_tab_counts_no_floor_the_reader_may_not_view(self):
+        # NetBox hands a tab's badge no request, so a badge could only count every floor.
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor', constraints={'pk': self.upper_floor.pk})
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'dcim.location')
+        content = self.client.get(reverse('dcim:location', args=[self.building.pk])).content.decode()
+        self.assertRegex(content, r'Spatial Lens\s*</a>')
+
     def test_a_storey_tab_lists_only_its_own_floors(self):
         response = self.client.get(self._location_url(self.ground))
         self.assertContains(response, 'Ground hall')
