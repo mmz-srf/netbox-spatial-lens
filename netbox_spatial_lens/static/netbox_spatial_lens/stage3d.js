@@ -13,7 +13,8 @@
  * rather than staying blank.
  *
  * It draws on demand: a frame is rendered when the camera moves, a texture arrives or a drawing
- * asks for one, and not otherwise, so a stage nobody is moving costs nothing.
+ * asks for one, and not otherwise, so a stage nobody is moving costs nothing. The shadow is drawn
+ * again only when the drawing changes, since a turn of the camera leaves it where it was.
  */
 
 // The key of the URL hash the camera is kept under.
@@ -158,6 +159,9 @@ export function createStage(element, lib) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The light is fixed to the drawing and not to the camera, so `requestRender` alone asks for
+  // the shadow again: redrawn at every frame, it cost a second pass over every cabinet.
+  renderer.shadowMap.autoUpdate = false;
   host.appendChild(renderer.domElement);
 
   const labelRenderer = new CSS2DRenderer();
@@ -211,8 +215,15 @@ export function createStage(element, lib) {
   let tween = null;
   const beforeLabels = [];
 
-  function requestRender() {
+  // A frame for the camera alone, which keeps the shadow it has.
+  function requestFrame() {
     if (!frame) frame = requestAnimationFrame(render);
+  }
+
+  // A frame for a change to the drawing, the one writer of the request for a new shadow.
+  function requestRender() {
+    renderer.shadowMap.needsUpdate = true;
+    requestFrame();
   }
 
   function render(now) {
@@ -223,10 +234,12 @@ export function createStage(element, lib) {
     beforeLabels.forEach((hook) => hook());
     labelRenderer.render(scene, camera);
     spaceLabels();
-    if (moving || tween) requestRender();
+    if (moving || tween) requestFrame();
   }
 
-  controls.addEventListener('change', requestRender);
+  controls.addEventListener('change', requestFrame);
+  // A lost and restored context comes back with an empty shadow map.
+  renderer.domElement.addEventListener('webglcontextrestored', requestRender);
 
   /* ----------------------------------------------------------------------
    * Materials, textures and labels
@@ -407,6 +420,7 @@ export function createStage(element, lib) {
     camera.far = size * 40;
     camera.updateProjectionMatrix();
     controls.target.copy(boundsCentre);
+    requestRender();
   }
 
   /* Where the camera stands to fit every corner when looking along `direction`.
@@ -482,10 +496,10 @@ export function createStage(element, lib) {
       camera.position.copy(to.position);
       controls.target.copy(to.target);
       controls.update();
-      return requestRender();
+      return requestFrame();
     }
     tween = { start: performance.now(), fromPosition: camera.position.clone(), fromTarget: controls.target.clone(), to };
-    requestRender();
+    requestFrame();
   }
 
   // A drag of the camera leaves every preset: none of them describes the view any more.
@@ -661,7 +675,7 @@ export function createStage(element, lib) {
       // A preset fits the drawing to the stage, so it is fitted again when the stage changes shape.
       lookFrom(activeView, { animate: false });
     }
-    requestRender();
+    requestFrame();
   }
 
   function frameFirst() {
@@ -699,6 +713,7 @@ export function createStage(element, lib) {
     scene,
     camera,
     controls,
+    // For any change to what is drawn, since the shadow is only drawn again on this call.
     requestRender,
     finishTexture,
     imageTexture,
