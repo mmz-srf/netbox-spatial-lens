@@ -415,6 +415,8 @@ function build(stage, config) {
       view.mesh.castShadow = kept;
       const lit = hoveredRack === view;
       view.outline.material.opacity = lit ? 1 : 0;
+      // A line drawn at no opacity still costs a draw at every frame.
+      view.outline.visible = lit;
       view.name.visible = kept && (showNames || lit);
       view.name.userData.priority = lit;
     });
