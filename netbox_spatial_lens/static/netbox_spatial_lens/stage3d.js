@@ -139,7 +139,8 @@ export async function openStage(element, config, noun, build) {
   }
 }
 
-function createStage(element, lib) {
+// Exported for the tests, which hand it a Three.js of their own.
+export function createStage(element, lib) {
   const { THREE, OrbitControls, CSS2DRenderer, CSS2DObject, RoomEnvironment, mergeGeometries } = lib;
 
   const host = element.querySelector('[data-lens-3d-canvas]');
@@ -197,8 +198,9 @@ function createStage(element, lib) {
   const camera = new THREE.PerspectiveCamera(32, 1, 10, 80000);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.09;
+  // Not eased: OrbitControls eases by a share of the rest at every frame, not over time, so on a
+  // slow frame the camera went on turning for seconds after the button was let go.
+  controls.enableDamping = false;
   controls.screenSpacePanning = true;
 
   /* ----------------------------------------------------------------------
